@@ -9,6 +9,7 @@ import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
+import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.Notification;
 
 import org.slf4j.Logger;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+
 
 @Service
 public class FcmNotificationService {
@@ -60,9 +62,14 @@ public class FcmNotificationService {
             }
             log.info("FCM accepted: resultId={}, messageId={}", result.getResultId(), messageId);
         } catch (FirebaseMessagingException exception) {
-            // Never log credentials, registration tokens, or the full SDK exception.
+            MessagingErrorCode code =exception.getMessagingErrorCode();
+            if (code == MessagingErrorCode.UNREGISTERED || code == MessagingErrorCode.INVALID_ARGUMENT || code == MessagingErrorCode.SENDER_ID_MISMATCH || code == MessagingErrorCode.THIRD_PARTY_AUTH_ERROR) {
+                log.warn("FCM non-retryable failure: resultId={},code={}", result.getResultId(), code);
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "FCM request rejected; check FCM_TEST_TOKEN and Firebase configuration");
+            }
+
             log.warn("FCM failed: resultId={}, code={}",
-                    result.getResultId(), exception.getMessagingErrorCode());
+                    result.getResultId(), code);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "FCM send failed; check server error code and Firebase configuration");
         }
