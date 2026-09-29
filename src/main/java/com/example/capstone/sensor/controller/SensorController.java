@@ -1,6 +1,7 @@
 package com.example.capstone.sensor.controller;
 
 import com.example.capstone.sensor.dto.SensorBatchRequest;
+import com.example.capstone.sensor.dto.SensorBatchResponse;
 import com.example.capstone.sensor.service.SensorStreamService;
 
 import jakarta.validation.Valid;
@@ -51,11 +52,4 @@ public class SensorController {
         );
     }
 
-    public record SensorBatchResponse(
-            String status,
-            String sessionId,
-            Long sequence,
-            String streamId
-    ) {
-    }
 }

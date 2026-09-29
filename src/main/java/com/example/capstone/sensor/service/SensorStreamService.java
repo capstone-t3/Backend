@@ -16,6 +16,7 @@ public class SensorStreamService {
 
     private static final String STREAM_KEY = "sensor:stream";
 
+    // redisTemplate: Java 코드에서 Redis에 명령을 보냄, jsonMapper: Java 객체를 JSON 문자열로 변환함
     private final StringRedisTemplate redisTemplate;
     private final JsonMapper jsonMapper;
 
