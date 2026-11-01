@@ -1,4 +1,57 @@
 package com.example.capstone.child.dto.request;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Getter
+@NoArgsConstructor
 public class ChildCreateRequest {
+
+    @NotBlank(message = "아동 별명을 입력해주세요.")
+    private String nickname;
+
+    @NotEmpty(message = "의사소통 방식을 하나 이상 선택해주세요.")
+    private List<
+            @NotBlank(message = "의사소통 방식은 비어 있을 수 없습니다.")
+                    String> communicationMethods = new ArrayList<>();
+
+    private String speechLevel;
+
+    private List<@NotBlank String> activities = new ArrayList<>();
+
+    private List<@NotBlank String> stimuli = new ArrayList<>();
+
+    @Valid
+    private List<SupportMethodRequest> supportMethods = new ArrayList<>();
+
+    @Valid
+    private List<AvoidMethodRequest> avoidMethods = new ArrayList<>();
+
+    @Getter
+    @NoArgsConstructor
+    public static class SupportMethodRequest {
+
+        @NotBlank(message = "지원 방법을 입력해주세요.")
+        private String method;
+
+        private String applicableSituation;
+
+        private Boolean expertRecommended;
+    }
+
+    @Getter
+    @NoArgsConstructor
+    public static class AvoidMethodRequest {
+
+        @NotBlank(message = "피해야 할 방법을 입력해주세요.")
+        private String method;
+
+        private String reason;
+    }
 }

@@ -1,4 +1,7 @@
 package com.example.capstone.child.repository;
 
-public class ChildRepository {
+import com.example.capstone.child.entity.Child;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface ChildRepository extends JpaRepository<Child, Long> {
 }
