@@ -1,0 +1,37 @@
+package com.example.capstone.child.dto.request;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.util.List;
+
+@Getter
+@NoArgsConstructor
+public class ChildUpdateRequest {
+
+    // null은 허용하지만 빈 문자열과 공백만 있는 값은 거부
+    @jakarta.validation.constraints.Pattern(
+            regexp = "(?s).*\\S.*",
+            message = "아동 별명은 비어 있을 수 없습니다."
+    )
+    private String nickname;
+
+    // null은 유지, 빈 목록은 거부
+    @Size(min = 1, message = "의사소통 방식을 하나 이상 선택해주세요.")
+    private List<@NotBlank String> communicationMethods;
+
+    private String speechLevel;
+
+    private List<@NotBlank String> activities;
+
+    private List<@NotBlank String> stimuli;
+
+    @Valid
+    private List<ChildCreateRequest.SupportMethodRequest> supportMethods;
+
+    @Valid
+    private List<ChildCreateRequest.AvoidMethodRequest> avoidMethods;
+}
