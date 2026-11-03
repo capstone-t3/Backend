@@ -2,6 +2,7 @@ package com.example.capstone.event.controller;
 
 import com.example.capstone.event.dto.response.EventDetailResponse;
 import com.example.capstone.event.dto.request.EventCreateRequest;
+import com.example.capstone.event.dto.request.EventContextUpdateRequest;
 import com.example.capstone.event.dto.response.EventListResponse;
 import com.example.capstone.event.service.ObservationEventService;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,14 @@ import java.net.URI;
 public class ObservationEventController {
 
     private final ObservationEventService observationEventService;
+
+    @PatchMapping("/events/{eventId}/context")
+    public ResponseEntity<EventDetailResponse> updateContext(
+            @PathVariable("eventId") Long eventId,
+            @Valid @RequestBody EventContextUpdateRequest request
+    ) {
+        return ResponseEntity.ok(observationEventService.updateContext(eventId, request));
+    }
 
     @PostMapping("/sessions/{sessionId}/events")
     public ResponseEntity<EventDetailResponse> createEvent(
