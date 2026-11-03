@@ -20,6 +20,7 @@ public class EventDetailResponse {
     private final String summary;
     private final String actualResponse;
     private final EventOutcome outcome;
+    private final String guardianContext;
 
     public static EventDetailResponse from(ObservationEvent event) {
         return new EventDetailResponse(
@@ -30,7 +31,8 @@ public class EventDetailResponse {
                 event.getStatus(),
                 event.getSummary(),
                 event.getActualResponse(),
-                event.getOutcome()
+                event.getOutcome(),
+                event.getGuardianContext()
         );
     }
 }

@@ -34,6 +34,9 @@ public class ObservationEvent {
     @Column(columnDefinition = "TEXT")
     private String summary;
 
+    @Column(name = "guardian_context", columnDefinition = "TEXT")
+    private String guardianContext;
+
     @Column(name = "actual_response", columnDefinition = "TEXT")
     private String actualResponse;
 
@@ -46,5 +49,9 @@ public class ObservationEvent {
         event.detectedAt = detectedAt;
         event.status = EventStatus.DETECTED;
         return event;
+    }
+
+    public void updateContext(String guardianContext) {
+        this.guardianContext = guardianContext;
     }
 }

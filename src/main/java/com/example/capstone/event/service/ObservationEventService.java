@@ -2,6 +2,7 @@ package com.example.capstone.event.service;
 
 import com.example.capstone.event.dto.response.EventDetailResponse;
 import com.example.capstone.event.dto.request.EventCreateRequest;
+import com.example.capstone.event.dto.request.EventContextUpdateRequest;
 import com.example.capstone.event.dto.response.EventListResponse;
 import com.example.capstone.event.entity.ObservationEvent;
 import com.example.capstone.event.repository.ObservationEventRepository;
@@ -22,6 +23,20 @@ public class ObservationEventService {
 
     private final ObservationSessionRepository observationSessionRepository;
     private final ObservationEventRepository observationEventRepository;
+
+    @Transactional
+    public EventDetailResponse updateContext(Long eventId, EventContextUpdateRequest request) {
+        ObservationEvent event = observationEventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "해당 사건이 존재하지 않습니다."
+                ));
+
+        // TODO: 인증 및 아동-보호자 관계 도입 후 수정 권한을 검증한다.
+        // 맥락 분석 연결 시 guardianContext를 우선 반영한다. 현재 재분석 작업은 등록하지 않는다.
+        event.updateContext(request.getGuardianContext());
+        return EventDetailResponse.from(event);
+    }
 
     @Transactional
     public EventDetailResponse createEvent(Long sessionId, EventCreateRequest request) {

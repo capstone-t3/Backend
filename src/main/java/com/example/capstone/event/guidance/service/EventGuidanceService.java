@@ -1,0 +1,34 @@
+package com.example.capstone.event.guidance.service;
+
+import com.example.capstone.event.entity.ObservationEvent;
+import com.example.capstone.event.guidance.dto.response.GuidanceResponse;
+import com.example.capstone.event.guidance.repository.EventGuidanceRepository;
+import com.example.capstone.event.repository.ObservationEventRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@RequiredArgsConstructor
+public class EventGuidanceService {
+
+    private final ObservationEventRepository observationEventRepository;
+    private final EventGuidanceRepository eventGuidanceRepository;
+
+    @Transactional(readOnly = true)
+    public GuidanceResponse getGuidance(Long eventId) {
+        ObservationEvent event = observationEventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "해당 사건이 존재하지 않습니다."
+                ));
+
+        // TODO: 인증 및 아동-보호자 관계 도입 후 안내 조회 권한을 검증한다.
+        return eventGuidanceRepository.findByEvent_Id(eventId)
+                .filter(guidance -> guidance.matchesContext(event))
+                .map(GuidanceResponse::from)
+                .orElseGet(() -> GuidanceResponse.pending(eventId));
+    }
+}

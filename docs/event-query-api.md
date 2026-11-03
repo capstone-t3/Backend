@@ -14,12 +14,17 @@
   해당 세션만 조회하고 detectedAt 내림차순, 같은 시각은 id 내림차순이다.
   세션이 존재하고 사건이 없으면 200과 []를 반환한다. 세션이 없으면 404다.
 - `GET /events/{eventId}`: eventId, sessionId, childId, detectedAt, status 객체.
-  사건이 없으면 404다. 상세에는 summary, actualResponse, outcome도 포함한다.
+  사건이 없으면 404다. 상세에는 summary, actualResponse, outcome, guardianContext도 포함한다.
+  guardianContext는 보호자가 보완·수정한 상황 설명이며 미기록 시 null이다.
+  [PATCH /events/{eventId}/context](event-context-api.md)로 입력한다.
   summary는 상황 요약, actualResponse는 보호자가 실제로 수행한 대응이다.
   outcome은 EFFECTIVE(효과 있음), INEFFECTIVE(효과 없음), FALSE_ALARM(오알림)이다.
   세 항목은 기록이 없으면 null이며 status에서 추론하지 않는다.
   summary와 actual_response는 nullable TEXT, outcome은 nullable EnumType.STRING으로 저장한다.
   기존 ddl-auto=update 방식으로 컬럼을 반영한다. 입력 API와 요약 생성 기능은 아직 없다.
+
+- [GET /events/{eventId}/guidance](event-guidance-api.md): 저장된 대응 후보와 근거 출처 또는
+  보류 사유를 조회한다. 응답 상태는 READY/WITHHELD이며 미준비·상황 변경 시 PENDING이다.
 
 기존 ResponseStatusException과 Spring 오류 응답을 사용한다.
 두 조회 Service 메서드는 읽기 전용 트랜잭션에서 DTO로 변환하며 데이터를 변경하지 않는다.
