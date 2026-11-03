@@ -54,4 +54,9 @@ public class ObservationEvent {
     public void updateContext(String guardianContext) {
         this.guardianContext = guardianContext;
     }
+
+    public void recordFeedback(String actualResponse, EventOutcome outcome) {
+        this.actualResponse = actualResponse;
+        this.outcome = outcome;
+    }
 }

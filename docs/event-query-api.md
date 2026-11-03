@@ -18,10 +18,11 @@
   guardianContext는 보호자가 보완·수정한 상황 설명이며 미기록 시 null이다.
   [PATCH /events/{eventId}/context](event-context-api.md)로 입력한다.
   summary는 상황 요약, actualResponse는 보호자가 실제로 수행한 대응이다.
-  outcome은 EFFECTIVE(효과 있음), INEFFECTIVE(효과 없음), FALSE_ALARM(오알림)이다.
+  outcome은 EFFECTIVE(효과 있음), INEFFECTIVE(효과 없음), UNKNOWN(판단 불가), FALSE_ALARM(보호자 확인 오알림)이다.
   세 항목은 기록이 없으면 null이며 status에서 추론하지 않는다.
   summary와 actual_response는 nullable TEXT, outcome은 nullable EnumType.STRING으로 저장한다.
-  기존 ddl-auto=update 방식으로 컬럼을 반영한다. 입력 API와 요약 생성 기능은 아직 없다.
+  기존 ddl-auto=update 방식으로 컬럼을 반영한다. 요약 생성 기능은 아직 없다.
+  실제 대응/결과는 [POST /events/{eventId}/feedback](event-feedback-api.md)로 기록한다.
 
 - [GET /events/{eventId}/guidance](event-guidance-api.md): 저장된 대응 후보와 근거 출처 또는
   보류 사유를 조회한다. 응답 상태는 READY/WITHHELD이며 미준비·상황 변경 시 PENDING이다.

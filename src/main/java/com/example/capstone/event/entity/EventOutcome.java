@@ -4,5 +4,6 @@ package com.example.capstone.event.entity;
 public enum EventOutcome {
     EFFECTIVE,
     INEFFECTIVE,
+    UNKNOWN,
     FALSE_ALARM
 }
