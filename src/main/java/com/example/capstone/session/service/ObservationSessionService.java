@@ -6,6 +6,7 @@ import com.example.capstone.session.dto.response.*;
 import com.example.capstone.session.entity.ObservationSession;
 import com.example.capstone.session.entity.SessionStatus;
 import com.example.capstone.session.repository.ObservationSessionRepository;
+import com.example.capstone.session.telemetry.service.SessionTelemetryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ public class ObservationSessionService {
 
     private final ChildRepository childRepository;
     private final ObservationSessionRepository observationSessionRepository;
+    private final SessionTelemetryService sessionTelemetryService;
 
     @Transactional(readOnly = true)
     public SessionStatusResponse getSession(Long sessionId) {
@@ -28,7 +30,7 @@ public class ObservationSessionService {
                 ));
 
         // TODO: 인증과 아동-보호자 관계 구현 후, DTO 변환 전에 조회 권한을 검증한다.
-        return SessionStatusResponse.from(session);
+        return SessionStatusResponse.from(session, sessionTelemetryService.getSignalReception(sessionId), sessionTelemetryService.getAnalysis(sessionId));
     }
 
     @Transactional

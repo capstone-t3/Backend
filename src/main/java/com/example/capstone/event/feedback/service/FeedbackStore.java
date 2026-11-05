@@ -5,6 +5,7 @@ import com.example.capstone.event.feedback.dto.FeedbackResponse;
 import com.example.capstone.event.feedback.entity.EventFeedback;
 import com.example.capstone.event.feedback.repository.EventFeedbackRepository;
 import com.example.capstone.event.repository.ObservationEventRepository;
+import com.example.capstone.event.ai.repository.EventAiRecordRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ public class FeedbackStore {
 
     private final ObservationEventRepository events;
     private final EventFeedbackRepository feedbacks;
+    private final EventAiRecordRepository aiRecords;
 
     @Transactional(readOnly = true)
     public void checkEvent(Long eventId) {
@@ -28,10 +30,24 @@ public class FeedbackStore {
 
     @Transactional
     public FeedbackResponse save(Long eventId, FeedbackExtractor.Result result) {
+        return save(eventId, result, null);
+    }
+
+    @Transactional
+    public FeedbackResponse save(Long eventId, FeedbackExtractor.Result result, Long attemptId) {
         ObservationEvent event = events.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 사건이 존재하지 않습니다."));
+        if (feedbacks.existsByEvent_Id(eventId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 피드백이 저장된 사건입니다.");
         EventFeedback feedback = feedbacks.save(EventFeedback.from(event, result));
         event.recordFeedback(result.actualResponse(), result.outcome());
+        if (attemptId != null) {
+            var attempt = aiRecords.findById(attemptId).orElseThrow();
+            if (event.getLatestAiAttempt() == null || !attemptId.equals(event.getLatestAiAttempt().getId()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "현재 피드백 처리 작업이 아닙니다.");
+            var json = tools.jackson.databind.json.JsonMapper.builder().build().valueToTree(result);
+            attempt.completeFeedback(json.toString(), result.model());
+        }
         return FeedbackResponse.from(feedback);
     }
 

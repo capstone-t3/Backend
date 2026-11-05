@@ -14,6 +14,8 @@ public interface ObservationEventRepository extends JpaRepository<ObservationEve
 
     List<ObservationEvent> findBySession_IdOrderByDetectedAtDescIdDesc(Long sessionId);
 
+    List<ObservationEvent> findBySession_Child_IdOrderByDetectedAtDescIdDesc(Long childId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from ObservationEvent e where e.id = :eventId")
     Optional<ObservationEvent> findByIdForUpdate(@Param("eventId") Long eventId);

@@ -3,6 +3,10 @@ package com.example.capstone.event.service;
 import com.example.capstone.event.dto.response.EventDetailResponse;
 import com.example.capstone.event.dto.request.EventCreateRequest;
 import com.example.capstone.event.dto.request.EventContextUpdateRequest;
+import com.example.capstone.event.dto.request.EventConfirmationRequest;
+import com.example.capstone.event.ai.service.SituationService;
+import com.example.capstone.event.ai.dto.SituationConfirmationRequest;
+import org.springframework.web.multipart.MultipartFile;
 import com.example.capstone.event.dto.response.EventListResponse;
 import com.example.capstone.event.entity.ObservationEvent;
 import com.example.capstone.event.repository.ObservationEventRepository;
@@ -23,19 +27,33 @@ public class ObservationEventService {
 
     private final ObservationSessionRepository observationSessionRepository;
     private final ObservationEventRepository observationEventRepository;
+    private final SituationService situationService;
 
     @Transactional
-    public EventDetailResponse updateContext(Long eventId, EventContextUpdateRequest request) {
-        ObservationEvent event = observationEventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "해당 사건이 존재하지 않습니다."
-                ));
-
-        // TODO: 인증 및 아동-보호자 관계 도입 후 수정 권한을 검증한다.
-        // 맥락 분석 연결 시 guardianContext를 우선 반영한다. 현재 재분석 작업은 등록하지 않는다.
-        event.updateContext(request.getGuardianContext());
+    public EventDetailResponse confirmInitially(Long eventId, EventConfirmationRequest request) {
+        ObservationEvent event = observationEventRepository.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 사건이 존재하지 않습니다."));
+        // TODO: 인증/아동-보호자 관계 도입 후 최초 확인 권한을 검증한다.
+        if (event.getInitialConfirmation() != null && event.getInitialConfirmation() != request.getConfirmation()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 다른 결과로 최초 확인된 사건입니다.");
+        }
+        event.confirmInitially(request.getConfirmation());
         return EventDetailResponse.from(event);
+    }
+
+    public EventDetailResponse updateContext(Long eventId, EventContextUpdateRequest request) {
+        situationService.supplementText(eventId, request.getGuardianContext());
+        return situationService.getEvent(eventId);
+    }
+
+    public EventDetailResponse updateContextAudio(Long eventId, MultipartFile file) {
+        situationService.supplementAudio(eventId, file);
+        return situationService.getEvent(eventId);
+    }
+
+    public EventDetailResponse confirmSituation(Long eventId, SituationConfirmationRequest request) {
+        situationService.confirm(eventId, request.getSituationId(), request.getMatches());
+        return situationService.getEvent(eventId);
     }
 
     @Transactional
@@ -73,13 +91,6 @@ public class ObservationEventService {
 
     @Transactional(readOnly = true)
     public EventDetailResponse getEvent(Long eventId) {
-        ObservationEvent event = observationEventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "해당 사건이 존재하지 않습니다."
-                ));
-
-        // TODO: 인증 및 아동-보호자 관계 도입 후 사건의 아동에 대한 조회 권한을 검증한다.
-        return EventDetailResponse.from(event);
+        return situationService.getEvent(eventId);
     }
 }

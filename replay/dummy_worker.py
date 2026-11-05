@@ -18,6 +18,7 @@ class SessionWindow:
     sequence: int = -1
     end_ms: int | None = None
     start_ms: int | None = None
+    observation_session_id: int | None = None
 
 
 class DummyAnalyzer:
@@ -30,6 +31,9 @@ class DummyAnalyzer:
         sequence = payload["sequence"]
         start = payload["startOffsetMs"]
         duration = payload["durationMs"]
+        observation_id = payload.get("observationSessionId")
+        if observation_id is not None and (type(observation_id) is not int or observation_id <= 0):
+            raise ValueError("observationSessionId must be a positive integer")
         if not all(isinstance(value, str) and value.strip() for value in (subject, session)):
             raise ValueError("subjectId and sessionId must be nonempty strings")
         if not all(type(value) is int for value in (sequence, start, duration)):
@@ -37,7 +41,9 @@ class DummyAnalyzer:
         if sequence < 0 or start < 0 or duration <= 0:
             raise ValueError("invalid sequence or time interval")
 
-        window = self.sessions.setdefault((subject, session), SessionWindow())
+        window = self.sessions.setdefault((subject, session), SessionWindow(observation_session_id=observation_id))
+        if window.observation_session_id != observation_id:
+            raise ValueError("observation session binding changed during a replay run")
         if sequence <= window.sequence:
             log.warning("SKIP duplicate/late: subject=%s session=%s sequence=%s", subject, session, sequence)
             return []
@@ -72,6 +78,8 @@ class DummyAnalyzer:
                 "state": "DUMMY_TEST",
                 "isDummy": True,
             })
+            if observation_id is not None:
+                results[-1]["observationSessionId"] = observation_id
             window.start_ms = end
         return results
 

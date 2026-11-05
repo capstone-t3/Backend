@@ -42,7 +42,7 @@ class FeedbackTests(unittest.TestCase):
 
     def test_audio_is_transcribed_before_extraction(self):
         client = self.client("조용한 방으로 이동", "방으로 옮겼더니", "EFFECTIVE", "진정됐어요")
-        client.audio.transcriptions.create.return_value = SimpleNamespace(text="방으로 옮겼더니 진정됐어요")
+        client.audio.transcriptions.create.return_value = SimpleNamespace(text="방으로 옮겼더니 진정됐어요", duration=3.0, segments=[])
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / "feedback.wav"
             audio.write_bytes(b"test recording")
@@ -56,7 +56,7 @@ class FeedbackTests(unittest.TestCase):
 
     def test_no_speech_does_not_trigger_extraction(self):
         client = Mock()
-        client.audio.transcriptions.create.return_value = SimpleNamespace(text=" ")
+        client.audio.transcriptions.create.return_value = SimpleNamespace(text=" ", duration=3.0, segments=[])
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / "feedback.wav"
             audio.write_bytes(b"test recording")

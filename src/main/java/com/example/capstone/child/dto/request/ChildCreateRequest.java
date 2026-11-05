@@ -3,6 +3,7 @@ package com.example.capstone.child.dto.request;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -15,6 +16,11 @@ public class ChildCreateRequest {
 
     @NotBlank(message = "아동 별명을 입력해주세요.")
     private String nickname;
+
+    @PositiveOrZero(message = "만 나이는 0 이상이어야 합니다.")
+    private Integer age;
+
+    private List<@NotBlank String> discomfortSignals = new ArrayList<>();
 
     @NotEmpty(message = "의사소통 방식을 하나 이상 선택해주세요.")
     private List<

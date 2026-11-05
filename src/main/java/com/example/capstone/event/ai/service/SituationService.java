@@ -1,0 +1,62 @@
+package com.example.capstone.event.ai.service;
+
+import com.example.capstone.event.ai.entity.AiInputKind;
+import com.example.capstone.event.feedback.service.FeedbackAudioFiles;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+import java.nio.file.Path;
+
+@Service @RequiredArgsConstructor
+public class SituationService {
+    private final EventAiStore store;
+    private final EventAiClient client;
+    private final FeedbackAudioFiles temporaryAudio;
+    private final IncidentAudioStorage incidentAudio;
+
+    public com.example.capstone.event.dto.response.EventDetailResponse getEvent(Long id) { return store.getEvent(id); }
+
+    public void uploadIncident(Long eventId, MultipartFile file, long offset) {
+        store.checkEvent(eventId);
+        try (var staged = temporaryAudio.store(file)) {
+            String filename = incidentAudio.save(staged.path());
+            EventAiStore.Job job;
+            try { job = store.begin(eventId, AiInputKind.INCIDENT_AUDIO, null, filename, offset); }
+            catch (RuntimeException exception) { incidentAudio.delete(filename); throw exception; }
+            process(job, incidentAudio.resolve(filename));
+        }
+    }
+    public void supplementText(Long eventId, String text) {
+        process(store.begin(eventId, AiInputKind.GUARDIAN_TEXT, text, null, null), null);
+    }
+
+    public void retryIncident(Long eventId) {
+        EventAiStore.Job job = store.retryIncident(eventId);
+        process(job, job.incidentTranscript() == null ? incidentAudio.resolve(job.filename()) : null);
+    }
+    public void supplementAudio(Long eventId, MultipartFile file) {
+        store.checkEvent(eventId);
+        try (var audio = temporaryAudio.store(file)) {
+            process(store.begin(eventId, AiInputKind.GUARDIAN_AUDIO, null, null, null), audio.path());
+        }
+    }
+    public void confirm(Long eventId, Long situationId, boolean matches) { store.confirm(eventId, situationId, matches); }
+
+    private void process(EventAiStore.Job job, Path audio) {
+        try {
+            if (audio != null) {
+                boolean incident = job.kind() == AiInputKind.INCIDENT_AUDIO;
+                var transcription = client.transcribe(job.eventId(), incident ? job.sessionId() : null, audio, incident ? job.offset() : 0);
+                store.transcribed(job.id(), transcription);
+                if (!incident && (transcription.path("text").asString().isBlank() || transcription.path("text").asString().length() > 5000))
+                    throw new ResponseStatusException(org.springframework.http.HttpStatus.valueOf(422), "유효한 보호자 설명을 확인하지 못했습니다.");
+            }
+            EventAiStore.Job input = store.getJob(job.id());
+            store.completeSituation(job.id(), client.inferSituation(job.eventId(), input.incidentTranscript(), input.guardianContext()));
+        } catch (RuntimeException exception) {
+            store.fail(job.id(), exception instanceof ResponseStatusException status ? "HTTP_" + status.getStatusCode().value() : "PROCESSING_FAILED");
+            throw exception;
+        }
+    }
+}

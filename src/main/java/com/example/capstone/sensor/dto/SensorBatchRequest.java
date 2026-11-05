@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,11 +22,16 @@ public class SensorBatchRequest {
 
     // 누구의 데이터인지
     @NotBlank
+    @Size(max = 255)
     private String subjectId;
 
     // 어느 재생 실행에서 보낸 데이터인지
     @NotBlank
+    @Size(max = 255)
     private String sessionId;
+
+    @Positive
+    private Long observationSessionId;
 
     // 전송 묶음 순서: 0, 1, 2, ...
     @NotNull

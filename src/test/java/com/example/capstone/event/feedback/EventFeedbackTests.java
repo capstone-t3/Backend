@@ -1,5 +1,7 @@
 package com.example.capstone.event.feedback;
 
+import com.example.capstone.event.ai.AiTestSupport;
+
 import com.example.capstone.child.entity.Child;
 import com.example.capstone.event.controller.ObservationEventController;
 import com.example.capstone.event.entity.EventOutcome;
@@ -40,7 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DataJpaTest
-@Import({FeedbackStore.class, EventFeedbackService.class, FeedbackAudioFiles.class, ObservationEventService.class})
+@Import({AiTestSupport.class, FeedbackStore.class, EventFeedbackService.class, FeedbackAudioFiles.class, ObservationEventService.class})
 class EventFeedbackTests {
 
     @Autowired
@@ -55,6 +57,8 @@ class EventFeedbackTests {
     private EventFeedbackRepository feedbacks;
     @MockitoBean
     private FeedbackExtractor extractor;
+    @Autowired
+    private com.example.capstone.event.ai.service.EventAiClient speech;
 
     private MockMvc mvc;
 
@@ -136,7 +140,7 @@ class EventFeedbackTests {
     }
 
     @Test
-    void retainsObservationHistoryAndUsesLatestForEventDetail() throws Exception {
+    void duplicateFeedbackIs409BeforeAnotherPaidExtraction() throws Exception {
         Long id = event().getId();
         long before = feedbacks.count();
         when(extractor.extractText(id, "진정됐어요")).thenReturn(result("진정됐어요", null, null,
@@ -146,13 +150,14 @@ class EventFeedbackTests {
         for (String text : new String[] {"진정됐어요", "잘 모르겠어요"}) {
             mvc.perform(post("/events/{id}/feedback", id).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"text\":\"" + text + "\"}"))
-                    .andExpect(status().isCreated());
+                    .andExpect(status().is(text.equals("진정됐어요") ? 201 : 409));
         }
         entityManager.flush();
         entityManager.clear();
-        assertEquals(before + 2, feedbacks.count());
-        mvc.perform(get("/events/{id}/feedback", id)).andExpect(jsonPath("$.outcome").value("UNKNOWN"));
-        mvc.perform(get("/events/{id}", id)).andExpect(jsonPath("$.outcome").value("UNKNOWN"));
+        assertEquals(before + 1, feedbacks.count());
+        verify(extractor, never()).extractText(id, "잘 모르겠어요");
+        mvc.perform(get("/events/{id}/feedback", id)).andExpect(jsonPath("$.outcome").value("EFFECTIVE"));
+        mvc.perform(get("/events/{id}", id)).andExpect(jsonPath("$.outcome").value("EFFECTIVE"));
     }
 
     @Test
@@ -161,15 +166,16 @@ class EventFeedbackTests {
         TestTransaction.flagForCommit();
         TestTransaction.end();
         AtomicReference<Path> recording = new AtomicReference<>();
-        when(extractor.extractAudio(eq(id), any())).thenAnswer(invocation -> {
+        when(speech.transcribe(eq(id), isNull(), any(), eq(0L))).thenAnswer(invocation -> {
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-            Path path = invocation.getArgument(1);
+            Path path = invocation.getArgument(2);
             recording.set(path);
             assertArrayEquals(new byte[] {1, 2, 3}, Files.readAllBytes(path));
             assertEquals("recording.wav", path.getFileName().toString());
-            return result("방으로 옮겼더니 진정됐어요", "조용한 방으로 이동", "방으로 옮겼더니",
-                    EventOutcome.EFFECTIVE, "진정됐어요", FeedbackInputType.AUDIO);
+            return AiTestSupport.transcription(null, 0, "방으로 옮겼더니 진정됐어요");
         });
+        when(extractor.extractText(id, "방으로 옮겼더니 진정됐어요")).thenReturn(result("방으로 옮겼더니 진정됐어요", "조용한 방으로 이동", "방으로 옮겼더니",
+                EventOutcome.EFFECTIVE, "진정됐어요", FeedbackInputType.TEXT));
         mvc.perform(multipart("/events/{id}/feedback", id).file(
                         new MockMultipartFile("file", "../../watch.wav", "audio/wav", new byte[] {1, 2, 3})))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.inputType").value("AUDIO"));

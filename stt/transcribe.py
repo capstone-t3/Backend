@@ -11,6 +11,12 @@ from pathlib import Path
 def transcribe_clip(client, audio_path, session_id, clip_start_offset_ms):
     if not session_id.strip():
         raise ValueError("session_id must not be blank")
+    return {"sessionId": session_id, "timebase": "SESSION_RELATIVE",
+            **transcribe_recording(client, audio_path, clip_start_offset_ms)}
+
+
+def transcribe_recording(client, audio_path, clip_start_offset_ms=0):
+    """Shared whisper-1 implementation; auxiliary recordings use their own zero-based timeline."""
     if clip_start_offset_ms < 0:
         raise ValueError("clip_start_offset_ms must be nonnegative")
     path = Path(audio_path)
@@ -47,7 +53,6 @@ def transcribe_clip(client, audio_path, session_id, clip_start_offset_ms):
             "speaker": "UNKNOWN",
         })
     return {
-        "sessionId": session_id,
         "clipStartOffsetMs": clip_start_offset_ms,
         "clipEndOffsetMs": clip_start_offset_ms + duration_ms,
         "language": "ko",

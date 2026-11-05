@@ -3,6 +3,10 @@ package com.example.capstone.event.controller;
 import com.example.capstone.event.dto.response.EventDetailResponse;
 import com.example.capstone.event.dto.request.EventCreateRequest;
 import com.example.capstone.event.dto.request.EventContextUpdateRequest;
+import com.example.capstone.event.dto.request.EventConfirmationRequest;
+import com.example.capstone.event.ai.dto.SituationConfirmationRequest;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import com.example.capstone.event.dto.response.EventListResponse;
 import com.example.capstone.event.service.ObservationEventService;
 import lombok.RequiredArgsConstructor;
@@ -19,12 +23,31 @@ public class ObservationEventController {
 
     private final ObservationEventService observationEventService;
 
-    @PatchMapping("/events/{eventId}/context")
+    @PostMapping("/events/{eventId}/confirmation")
+    public ResponseEntity<EventDetailResponse> confirmInitially(
+            @PathVariable("eventId") Long eventId, @Valid @RequestBody EventConfirmationRequest request
+    ) {
+        return ResponseEntity.ok(observationEventService.confirmInitially(eventId, request));
+    }
+
+    @PatchMapping(value = "/events/{eventId}/context", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<EventDetailResponse> updateContext(
             @PathVariable("eventId") Long eventId,
             @Valid @RequestBody EventContextUpdateRequest request
     ) {
         return ResponseEntity.ok(observationEventService.updateContext(eventId, request));
+    }
+
+    @PatchMapping(value = "/events/{eventId}/context", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<EventDetailResponse> updateContextAudio(@PathVariable("eventId") Long eventId,
+                                                                 @RequestPart("file") MultipartFile file) {
+        return ResponseEntity.ok(observationEventService.updateContextAudio(eventId, file));
+    }
+
+    @PostMapping("/events/{eventId}/context/confirmation")
+    public ResponseEntity<EventDetailResponse> confirmSituation(@PathVariable("eventId") Long eventId,
+                                                               @Valid @RequestBody SituationConfirmationRequest request) {
+        return ResponseEntity.ok(observationEventService.confirmSituation(eventId, request));
     }
 
     @PostMapping("/sessions/{sessionId}/events")

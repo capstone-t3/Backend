@@ -50,3 +50,4 @@ venv/
 *.pkl
 *.pickle
 WESAD/
+/data/event-audio/

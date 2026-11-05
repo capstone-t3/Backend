@@ -1,5 +1,7 @@
 package com.example.capstone.event;
 
+import com.example.capstone.event.ai.AiTestSupport;
+
 import com.example.capstone.child.entity.Child;
 import com.example.capstone.event.controller.ObservationEventController;
 import com.example.capstone.event.entity.EventStatus;
@@ -29,6 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DataJpaTest
+@org.springframework.context.annotation.Import({AiTestSupport.class, ObservationEventService.class})
 class ObservationEventTests {
 
     @Autowired
@@ -38,12 +41,14 @@ class ObservationEventTests {
     @Autowired
     private ObservationEventRepository events;
 
+    @Autowired
+    private ObservationEventService eventService;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new ObservationEventController(
-                new ObservationEventService(sessions, events))).build();
+                eventService)).build();
     }
 
     private ObservationSession session() {

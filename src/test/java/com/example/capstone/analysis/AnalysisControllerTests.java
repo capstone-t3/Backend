@@ -2,6 +2,7 @@ package com.example.capstone.analysis;
 
 import com.example.capstone.analysis.controller.AnalysisController;
 import com.example.capstone.notification.FcmNotificationService;
+import com.example.capstone.session.telemetry.service.TelemetryRecorder;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -13,8 +14,9 @@ import static org.mockito.Mockito.*;
 
 class AnalysisControllerTests {
     private final FcmNotificationService notificationService = mock(FcmNotificationService.class);
+    private final TelemetryRecorder telemetry = mock(TelemetryRecorder.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-            new AnalysisController(notificationService)).build();
+            new AnalysisController(notificationService, telemetry)).build();
     private static final String VALID = """
             {"resultId":"test-result", "sessionId":"test-session", "subjectId":"S2",
              "startOffsetMs":0, "endOffsetMs":10000, "state":"DUMMY_TEST", "isDummy":true}

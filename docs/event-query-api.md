@@ -11,8 +11,11 @@
   중복 요청은 별개의 사건을 생성한다. 멱등성·쿨타임·자동 분석·알림은 미구현이다.
 
 - `GET /sessions/{sessionId}/events`: eventId, detectedAt, status 배열.
+  summary, outcome도 포함하며 미기록 값은 null이다. guardianContext는 포함하지 않는다.
   해당 세션만 조회하고 detectedAt 내림차순, 같은 시각은 id 내림차순이다.
   세션이 존재하고 사건이 없으면 200과 []를 반환한다. 세션이 없으면 404다.
+- [GET /children/{childId}/events](child-events-api.md): 아동의 모든 세션에 속한 사건을
+  같은 DTO 배열로 최신순 조회한다. 사건이 없으면 200과 [], 아동이 없으면 404다.
 - `GET /events/{eventId}`: eventId, sessionId, childId, detectedAt, status 객체.
   사건이 없으면 404다. 상세에는 summary, actualResponse, outcome, guardianContext도 포함한다.
   guardianContext는 보호자가 보완·수정한 상황 설명이며 미기록 시 null이다.
@@ -21,7 +24,8 @@
   outcome은 EFFECTIVE(효과 있음), INEFFECTIVE(효과 없음), UNKNOWN(판단 불가), FALSE_ALARM(보호자 확인 오알림)이다.
   세 항목은 기록이 없으면 null이며 status에서 추론하지 않는다.
   summary와 actual_response는 nullable TEXT, outcome은 nullable EnumType.STRING으로 저장한다.
-  기존 ddl-auto=update 방식으로 컬럼을 반영한다. 요약 생성 기능은 아직 없다.
+  기존 ddl-auto=update 방식으로 컬럼을 반영한다. summary는 최신 상황 추정의 짧은 제목이다.
+  [사건 음성과 보호자 보완의 STT·LLM 파이프라인](stt-llm-pipeline.md)에서 생성·저장하며 조회 중 생성하지 않는다.
   실제 대응/결과는 [POST /events/{eventId}/feedback](event-feedback-api.md)로 기록한다.
 
 - [GET /events/{eventId}/guidance](event-guidance-api.md): 저장된 대응 후보와 근거 출처 또는
@@ -45,7 +49,8 @@ AWAITING_CONFIRMATION(보호자 상황 확인 또는 추가 응답 대기),
 GENERATING_GUIDANCE(대응 후보 생성 중), GUIDANCE_READY(대응 후보 조회 가능),
 GUIDANCE_WITHHELD(정보나 근거 부족으로 안내 보류), CLOSED(사건 처리 종료).
 이 값은 처리 단계이며 스트레스·회복·피드백 작성 여부를 뜻하지 않는다.
-생성 API는 감지 측에서 호출할 수 있다. 감지, 상태 전이, 분석, 알림, 쿨타임은 구현하지 않는다.
+생성 API는 감지 측에서 호출할 수 있다. 실제 생체신호 스트레스 감지·자동 사건 생성·쿨타임은 미구현이다.
+음성/상황 처리 상태와 CONTEXT_CONFIRMED는 STT·LLM 파이프라인에서 관리한다.
 
 ## 인증 미구현
 

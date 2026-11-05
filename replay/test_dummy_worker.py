@@ -8,6 +8,25 @@ def batch(sequence, start, duration=1000, session='a', subject='S2'):
 
 
 class DummyAnalyzerTests(unittest.TestCase):
+    def test_explicit_observation_binding_is_forwarded_without_replacing_source_id(self):
+        analyzer = DummyAnalyzer()
+        result, = analyzer.accept({**batch(0, 0, 10000), 'observationSessionId': 42})
+        self.assertEqual(42, result['observationSessionId'])
+        self.assertEqual('a', result['sessionId'])
+        self.assertTrue(result['isDummy'])
+
+    def test_binding_is_not_inferred_and_cannot_change_within_run(self):
+        analyzer = DummyAnalyzer()
+        result, = analyzer.accept(batch(0, 0, 10000, session='42'))
+        self.assertNotIn('observationSessionId', result)
+        with self.assertRaises(ValueError):
+            analyzer.accept({**batch(1, 10000, session='42'), 'observationSessionId': 42})
+
+    def test_invalid_binding_is_rejected(self):
+        for value in (0, -1, True, '42'):
+            with self.assertRaises(ValueError):
+                DummyAnalyzer().accept({**batch(0, 0), 'observationSessionId': value})
+
     def test_batch_durations(self):
         for duration in (1000, 500, 250):
             analyzer = DummyAnalyzer()

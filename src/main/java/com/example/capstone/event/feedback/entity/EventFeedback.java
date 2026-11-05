@@ -11,7 +11,8 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 @Entity
-@Table(name = "event_feedback", indexes = @Index(name = "idx_feedback_event_id", columnList = "event_id, id"))
+@Table(name = "event_feedback", indexes = @Index(name = "idx_feedback_event_id", columnList = "event_id, id"),
+        uniqueConstraints = @UniqueConstraint(name = "uk_feedback_event", columnNames = "event_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EventFeedback {

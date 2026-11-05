@@ -1,0 +1,112 @@
+package com.example.capstone.event.ai.entity;
+
+import com.example.capstone.event.entity.EventStatus;
+import com.example.capstone.event.entity.ObservationEvent;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import tools.jackson.databind.JsonNode;
+import java.time.Instant;
+
+@Entity
+@Table(name = "event_ai_records", indexes = @Index(name = "idx_ai_event_id", columnList = "event_id, id"))
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class EventAiRecord {
+    public enum Status { PROCESSING, COMPLETED, FAILED }
+    public enum Match { PENDING, MATCHED, NOT_MATCHED }
+
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "event_id", nullable = false)
+    private ObservationEvent event;
+    @Enumerated(EnumType.STRING) @Column(nullable = false)
+    private AiInputKind kind;
+    @Enumerated(EnumType.STRING) @Column(nullable = false)
+    private Status status;
+    @Column(nullable = false)
+    private String stage;
+    private String failureCode;
+    private String storedFilename;
+    private Long clipStartOffsetMs;
+    @Column(columnDefinition = "TEXT")
+    private String sourceText;
+    @Column(columnDefinition = "LONGTEXT")
+    private String transcriptText;
+    @Column(columnDefinition = "LONGTEXT")
+    private String transcriptionJson;
+    @Column(columnDefinition = "LONGTEXT")
+    private String resultJson;
+    @Column(length = 200)
+    private String title;
+    @Column(columnDefinition = "TEXT")
+    private String detail;
+    private Boolean insufficientInformation;
+    @Column(columnDefinition = "TEXT")
+    private String insufficiencyReason;
+    private String model;
+    @Enumerated(EnumType.STRING)
+    private Match confirmation;
+    private Instant confirmedAt;
+    private Long contextVersion;
+    @Enumerated(EnumType.STRING)
+    private EventStatus previousEventStatus;
+    private Instant createdAt;
+    private Instant completedAt;
+
+    public static EventAiRecord start(ObservationEvent event, AiInputKind kind, String text, String filename, Long offset, long version) {
+        EventAiRecord record = new EventAiRecord();
+        record.event = event;
+        record.kind = kind;
+        record.sourceText = text;
+        record.storedFilename = filename;
+        record.clipStartOffsetMs = offset;
+        record.contextVersion = version;
+        record.previousEventStatus = event.getStatus();
+        record.status = Status.PROCESSING;
+        record.stage = kind == AiInputKind.GUARDIAN_TEXT ? "SITUATION" : kind == AiInputKind.FEEDBACK_TEXT ? "FEEDBACK" : "STT";
+        record.createdAt = Instant.now();
+        return record;
+    }
+
+    public void transcribed(JsonNode result) {
+        transcriptText = result.path("text").asString();
+        transcriptionJson = result.toString();
+        stage = kind.isFeedback() ? "FEEDBACK" : "SITUATION";
+    }
+
+    public void completeSituation(JsonNode result) {
+        resultJson = result.toString();
+        title = result.path("title").asString();
+        detail = result.path("detail").asString();
+        insufficientInformation = result.path("insufficientInformation").asBoolean();
+        insufficiencyReason = result.path("insufficiencyReason").isNull() ? null : result.path("insufficiencyReason").asString();
+        model = result.path("model").asString();
+        confirmation = Match.PENDING;
+        completed();
+    }
+
+    public void completeFeedback(String json, String model) {
+        this.resultJson = json;
+        this.model = model;
+        completed();
+    }
+
+    private void completed() {
+        status = Status.COMPLETED;
+        completedAt = Instant.now();
+    }
+
+    public void fail(String code) {
+        status = Status.FAILED;
+        failureCode = code;
+        completedAt = Instant.now();
+    }
+
+    public void confirm(boolean matches) {
+        confirmation = matches ? Match.MATCHED : Match.NOT_MATCHED;
+        confirmedAt = Instant.now();
+    }
+}

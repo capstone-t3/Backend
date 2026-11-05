@@ -20,6 +20,8 @@ public class ChildProfileResponse {
     private final List<String> stimuli;
     private final List<SupportMethodResponse> supportMethods;
     private final List<AvoidMethodResponse> avoidMethods;
+    private final Integer age;
+    private final List<String> discomfortSignals;
 
     public static ChildProfileResponse from(Child child) {
         return new ChildProfileResponse(
@@ -34,7 +36,9 @@ public class ChildProfileResponse {
                         .toList(),
                 child.getAvoidMethods().stream()
                         .map(AvoidMethodResponse::from)
-                        .toList()
+                        .toList(),
+                child.getAge(),
+                List.copyOf(child.getDiscomfortSignals())
         );
     }
 
