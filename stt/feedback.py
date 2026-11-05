@@ -5,6 +5,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from ai_common import structured_output, transcribe
 
 OUTCOMES = {"EFFECTIVE", "INEFFECTIVE", "UNKNOWN", "FALSE_ALARM"}
 SCHEMA = {
@@ -63,19 +64,7 @@ class FeedbackInputError(ValueError):
 def extract_feedback(client, text, model):
     if not isinstance(text, str) or not text.strip() or len(text) > 5000:
         raise FeedbackInputError("feedback must contain 1-5000 characters")
-    response = client.responses.create(
-        model=model,
-        instructions=INSTRUCTIONS,
-        input=[{"role": "user", "content": text}],
-        text={"format": {"type": "json_schema", "name": "guardian_feedback", "strict": True, "schema": SCHEMA}},
-        store=False,
-        max_output_tokens=1000,
-    )
-    if response.status != "completed" or not response.output_text:
-        raise RuntimeError("feedback extraction refused or incomplete")
-    result = json.loads(response.output_text)
-    if not isinstance(result, dict) or set(result) != set(SCHEMA["required"]):
-        raise ValueError("invalid feedback extraction shape")
+    result = structured_output(client, model, SCHEMA, "guardian_feedback", INSTRUCTIONS, text)
     action = result["actualResponse"]
     evidence = result["responseEvidence"]
     outcome = result["outcome"]
@@ -99,18 +88,16 @@ def process_feedback(client, event_id, model, *, text=None, audio=None):
     if (text is None) == (audio is None):
         raise FeedbackInputError("choose text or audio")
     input_type = "TEXT"
+    transcription = None
     if audio is not None:
         path = Path(audio)
         if not path.is_file() or not 0 < path.stat().st_size < 25_000_000:
             raise FeedbackInputError("invalid feedback audio")
-        with path.open("rb") as recording:
-            transcription = client.audio.transcriptions.create(
-                model="whisper-1", file=recording, language="ko", response_format="json",
-            )
-        text = transcription.text
+        transcription = transcribe(client, path)
+        text = transcription["text"]
         input_type = "AUDIO"
     result = extract_feedback(client, text, model)
-    return {"eventId": str(event_id), "inputType": input_type, **result}
+    return {"eventId": str(event_id), "inputType": input_type, "transcription": transcription, **result}
 
 
 def main():

@@ -3,7 +3,8 @@
 `POST /events/{eventId}/feedback`
 
 보호자의 발화를 STT로 전사한 뒤 AI가 실제 대응과 보고된 결과를 추출한다.
-음성 전사 또는 텍스트 추출 → 결과 검증 → 피드백 이력 저장과 사건 상세 갱신 순서다.
+음성 전사 또는 텍스트 추출 → 결과 검증 → 사건당 피드백 한 건 저장과 사건 상세 갱신 순서다.
+STT·LLM 구성은 [공통 파이프라인](stt-llm-pipeline.md)을 사용한다.
 이는 보호자 관찰 기록의 보조 추출이며 대응 효과를 객관적으로 검증하는 기능이 아니다.
 
 ## 입력
@@ -58,15 +59,15 @@ text는 필수이며 공백만 있는 입력을 거부한다. 최대 길이는 5
 UNKNOWN은 아직 피드백이 없는 null과 구분한다. 확정된 분류 및 대응에는 원문 인용 근거가 필요하다.
 스키마와 원문 인용 검증은 의미 분류의 정확성을 보장하지 않는다. 실제 모델 품질 평가는 별도다.
 
-매 POST는 새 관찰 이력을 추가한다. 사건 행 잠금으로 이력 저장과 최신 actualResponse/outcome 갱신을 직렬화한다.
-최신은 저장 완료 순서 기준이며 관찰 실제 시각이나 요청 시작 순서가 아니다.
-새 발화에 실제 대응이 없으면 최신 사건 actualResponse도 null로 갱신하고 이전 대응은 이력에 보존한다.
+사건당 피드백 한 건이며 중복 POST는 외부 호출 전에 409다. 사건 행 잠금과 DB unique 제약을 사용한다.
+실패한 처리 기록은 별도이며, 정상 피드백이 아직 없으면 재요청할 수 있다.
+발화에 실제 대응이 없으면 actualResponse는 null이다.
 피드백이 있다는 이유로 사건을 CLOSED로 만들지 않으며 summary/guardianContext/status는 유지한다.
 
 `GET /events/{eventId}/feedback`는 최신 저장 피드백을 반환한다.
 `GET /events/{eventId}`의 actualResponse/outcome에도 최신 값이 반영된다.
-전체 이력 조회, 보호자 확인·수정 API, 멱등성 처리는 이번 범위에 포함하지 않는다.
-재요청은 새 이력과 추가 AI 비용을 발생시킬 수 있다. 자동 재시도는 비활성화했다.
+보호자 확인·수정 API는 이번 범위에 포함하지 않는다. 추출 후 자동 저장한다.
+성공 후 중복은 409다. 처리 실패 후 재요청은 추가 AI 비용이 발생할 수 있으며 자동 재시도는 없다.
 
 ## 오류 및 인증
 
@@ -85,12 +86,12 @@ UNKNOWN은 아직 피드백이 없는 null과 구분한다. 확정된 분류 및
 
 ## 실행 및 스키마
 
-- FEEDBACK_ENABLED=true: 유료 API 처리 활성화. 기본 false(503)다.
-- FEEDBACK_PYTHON: 기본 python. 이 프로젝트의 stt/.venv/Scripts/python.exe 절대경로를 지정할 수 있다.
-- FEEDBACK_SCRIPT: 기본 stt/feedback.py. 프로젝트 루트가 아닌 위치에서 실행하면 절대경로로 지정한다.
-- FEEDBACK_MODEL: 기본 gpt-4.1-mini. 계정에서 사용 가능한 Structured Outputs 지원 모델로 설정한다.
+- OPENAI_AI_ENABLED=false: 외부 처리를 중지한다. 기본 true이며 명시적인 기록 요청에서만 호출한다.
+- OPENAI_PYTHON: 기본 python. 이 프로젝트의 stt/.venv/Scripts/python.exe 절대경로를 지정할 수 있다.
+- app.ai.script: 기본 stt/pipeline.py. 프로젝트 루트가 아닌 위치에서 실행하면 절대경로로 지정한다.
+- OPENAI_LLM_MODEL: 기본 gpt-5.6-luna. 상황 추정과 동일한 모델 설정이다.
 - OPENAI_API_KEY: Spring 프로세스 환경변수로 주입하며 Python이 상속한다. 키를 로그나 파일에 쓰지 않는다.
-- app.feedback.timeout-seconds: 기본 270초. 음성은 STT와 추출이 각 최대 120초로 요청될 수 있다.
+- app.ai.timeout-seconds: 기본 단계별 150초. 음성은 STT와 추출이 각 최대 120초로 요청될 수 있다.
   호출 클라이언트와 프록시의 응답 대기시간도 맞춰야 한다.
 
 Python 환경에 `python -m pip install -r stt/requirements.txt`가 필요하다.
@@ -111,5 +112,5 @@ H2/MockMvc로 텍스트·음성 저장, 네 분류, 효과 언급 없는 UNKNOWN
 Python/Java 프로세스 경계 테스트에서는 API와 프로세스를 대체한다.
 실제 음성 전사와 LLM의 의미 분류 정확도는 검증하지 않으며 실제 유료 API는 호출하지 않는다.
 
-실행 결과: Java 전체 48개(피드백 API 8개, 프로세스 경계 6개 포함), Python 15개 테스트 통과.
-전체 애플리케이션 컨텍스트 테스트는 H2와 FEEDBACK_ENABLED=false로 실행했다.
+공통 파이프라인 연결 후 Java 전체 88개, Python 20개 테스트가 통과했다.
+전체 애플리케이션 컨텍스트 테스트는 H2와 OPENAI_AI_ENABLED=false로 실행했다.

@@ -2,6 +2,7 @@ package com.example.capstone.analysis.controller;
 
 import com.example.capstone.analysis.dto.AnalysisResultRequest;
 import com.example.capstone.notification.FcmNotificationService;
+import com.example.capstone.session.telemetry.service.TelemetryRecorder;
 
 import jakarta.validation.Valid;
 
@@ -22,14 +23,17 @@ public class AnalysisController {
     private static final Logger log = LoggerFactory.getLogger(AnalysisController.class);
 
     private final FcmNotificationService notificationService;
+    private final TelemetryRecorder telemetryRecorder;
 
-    public AnalysisController(FcmNotificationService notificationService) {
+    public AnalysisController(FcmNotificationService notificationService, TelemetryRecorder telemetryRecorder) {
         this.notificationService = notificationService;
+        this.telemetryRecorder = telemetryRecorder;
     }
 
     @PostMapping("/analysis-results")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void receiveAnalysisResult(@Valid @RequestBody AnalysisResultRequest request) {
+        telemetryRecorder.checkSession(request.getObservationSessionId());
         log.info(
                 "DUMMY analysis received (connection test only): resultId={}, sessionId={}, "
                         + "subjectId={}, startOffsetMs={}, endOffsetMs={}, state={}, isDummy={}",
@@ -38,5 +42,6 @@ public class AnalysisController {
                 request.getState(), request.getIsDummy()
         );
         notificationService.sendDummyResult(request);
+        telemetryRecorder.recordDummyResult(request);
     }
 }

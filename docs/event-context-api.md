@@ -1,40 +1,40 @@
-# 보호자의 상황 보완·수정
+# 보호자의 상황 보완·수정과 일치 확인
 
 `PATCH /events/{eventId}/context`
 
+텍스트 요청은 기존 필드를 유지한다.
+
 ```json
-{
-  "guardianContext": "큰 소리가 아니라 헤드셋이 불편해서 귀를 만진 상황이에요."
-}
+{"guardianContext":"장난감이 고장나서 더 놀 수 없었던 상황이에요."}
 ```
 
-guardianContext는 필수이며 null, 빈 문자열, 공백만 있는 문자열은 400이다.
-최대 5000자이며 초과 시 400이다. 없는 사건은 기존 ResponseStatusException으로 404다.
-성공은 200과 갱신된 EventDetailResponse를 반환한다.
-GET /events/{eventId}에도 nullable guardianContext를 포함한다.
+guardianContext는 필수, 최대 5000자다. 누락/null/공백/길이 초과는 400, 없는 사건은 404다.
+동일 PATCH에 multipart/form-data의 file을 보내면 보호자 추가 설명을 whisper-1로 전사한다.
+사건 당시 녹음과 구분해 GUARDIAN_AUDIO로 저장하고 시간축은 RECORDING_RELATIVE다.
 
-summary는 기존 상황 요약, guardianContext는 보호자가 기록한 상황 설명이다.
-요약이 없거나 잘못된 상황 모두 설명을 입력할 수 있으며 summary 원문은 보존한다.
-동일 API를 다시 호출하면 guardianContext 전체를 최신 입력으로 교체한다.
-보완 시에는 기존 설명을 포함한 최종 내용을 보낸다. 별도 수정 이력은 저장하지 않는다.
-actualResponse, outcome, 세션/아동 연결, 감지 시각 및 사건 status는 변경하지 않는다.
-현재 상태별 수정 제한이나 자동 상태 전이를 추가하지 않는다.
+이제 입력 저장 후 LLM이 사건 전사문과 최신 보호자 설명을 반영해 상황을 다시 정리한다.
+성공은 200과 갱신된 상세 DTO다. summary는 새 상황 제목, situation.detail은 상세 요약이다.
+이전 AI 추정, 원문 전사 및 확인 값은 이전 처리 레코드에 보존한다.
+최신 보호자 입력은 guardianContext와 원본 입력 레코드에 저장한다.
+actualResponse/outcome/최초 스트레스 확인은 변경하지 않는다.
+처리 중 ANALYZING, 추정 완료 후 AWAITING_CONFIRMATION이다.
 
-쓰기 트랜잭션과 JPA 변경 감지로 저장한다.
-기존 ddl-auto=update에 따라 observation_events.guardian_context nullable TEXT 컬럼을 반영한다.
-실제 MySQL 적용은 이번 테스트에서 수행하지 않는다.
+추정 상황의 일치 확인은 별도 API다.
 
-현재 작업 트리에 맥락 분석 및 대응 안내 작업 등록 기능이 없으므로 이 API는 보호자 입력 저장까지 구현한다.
-향후 맥락 분석/대응 안내 생성은 guardianContext가 있으면 이를 우선 반영하고,
-필요한 재분석 작업 및 상태 전이는 해당 파이프라인 도입 시 연결해야 한다.
-사용자 입력을 모델이 관찰한 사실이나 검증된 분석 결과로 취급해서는 안 된다.
+```http
+POST /events/10/context/confirmation
+Content-Type: application/json
 
-인증 및 아동-보호자 관계가 없어 수정 권한 검증은 미구현이다.
-도입 시 Service에서 사건 조회 후 updateContext 호출 전에 신뢰할 수 있는 보호자의 권한을 확인한다.
-다른 보호자 접근 거부 테스트는 인증 주체와 소유 관계가 없어 현재 구성할 수 없다.
+{"situationId":123,"matches":true}
+```
 
-JUnit 5/MockMvc/H2로 저장·재조회, 기존 설명 정정, 요약 미존재 시 보완,
-다른 사건 필드 보존, 입력 검증 및 5000자 경계, 미존재 사건 404를 검증한다.
+현재 버전에 맞으면 MATCHED와 확인 시각을 저장하고 CONTEXT_CONFIRMED로 진행한다.
+틀리면 matches=false로 NOT_MATCHED를 저장하고 음성/텍스트 설명을 입력할 수 있다.
+오래된 상황 ID 또는 정보 부족 상황을 보완하지 않고 확인하는 요청은 409다.
+최초 스트레스 확인 POST /events/{eventId}/confirmation과 의미 및 저장 필드를 구분한다.
+반복 질문 대화나 대응 후보 생성은 이 단계에서 수행하지 않는다.
 
-검증 결과: EventContextTests 5개를 포함한 Java 전체 26개 테스트 통과.
-전체 컨텍스트 테스트는 외부 DB 대신 H2 데이터소스로 실행했다.
+외부 처리 중 DB 트랜잭션을 유지하지 않고, 단계별 입력·전사·AI 결과·실패를 저장한다.
+실패를 정보 부족 결과로 바꾸지 않는다. 실패 후에도 원문과 앞서 저장된 전사는 보존한다.
+상세한 오류·설정·스키마·현재 미구현 범위는 [공통 파이프라인 문서](stt-llm-pipeline.md)를 참고한다.
+인증·보호자 권한 검증은 여전히 미구현이다.

@@ -41,6 +41,8 @@ public class ChildService {
 
         Child child = Child.builder()
                 .nickname(request.getNickname())
+                .age(request.getAge())
+                .discomfortSignals(request.getDiscomfortSignals())
                 .communicationMethods(request.getCommunicationMethods())
                 .speechLevel(request.getSpeechLevel())
                 .activities(request.getActivities())
@@ -109,7 +111,9 @@ public class ChildService {
                 request.getActivities(),
                 request.getStimuli(),
                 supportMethods,
-                avoidMethods
+                avoidMethods,
+                request.getAge(),
+                request.getDiscomfortSignals()
         );
 
         return ChildProfileResponse.from(child);

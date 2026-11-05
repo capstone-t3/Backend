@@ -1,5 +1,7 @@
 package com.example.capstone.event;
 
+import com.example.capstone.event.ai.AiTestSupport;
+
 import com.example.capstone.child.entity.Child;
 import com.example.capstone.event.controller.ObservationEventController;
 import com.example.capstone.event.entity.EventOutcome;
@@ -25,7 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DataJpaTest
-@Import(ObservationEventService.class)
+@Import({AiTestSupport.class, ObservationEventService.class})
 class EventContextTests {
 
     @Autowired
@@ -52,7 +54,7 @@ class EventContextTests {
     }
 
     @Test
-    void storesGuardianContextWithoutOverwritingSummaryOrOtherEventData() throws Exception {
+    void storesGuardianContextAndReanalysisWhilePreservingOtherEventData() throws Exception {
         ObservationEvent event = event();
         ReflectionTestUtils.setField(event, "summary", "큰 소리에 귀를 막은 것으로 추정");
         ReflectionTestUtils.setField(event, "actualResponse", "조용한 곳으로 이동");
@@ -68,7 +70,7 @@ class EventContextTests {
                 .andExpect(jsonPath("$.sessionId").value(sessionId))
                 .andExpect(jsonPath("$.childId").value(childId))
                 .andExpect(jsonPath("$.guardianContext").value("큰 소리가 아니라 헤드셋이 불편해서 귀를 만진 상황이에요."))
-                .andExpect(jsonPath("$.summary").value("큰 소리에 귀를 막은 것으로 추정"))
+                .andExpect(jsonPath("$.summary").value("상황 재정리"))
                 .andExpect(jsonPath("$.actualResponse").value("조용한 곳으로 이동"))
                 .andExpect(jsonPath("$.outcome").value("EFFECTIVE"))
                 .andExpect(jsonPath("$.status").value("AWAITING_CONFIRMATION"));
@@ -78,7 +80,7 @@ class EventContextTests {
         mvc.perform(get("/events/{id}", id))
                 .andExpect(jsonPath("$.guardianContext").value("큰 소리가 아니라 헤드셋이 불편해서 귀를 만진 상황이에요."))
                 .andExpect(jsonPath("$.detectedAt").value("2026-11-03T06:00:00Z"));
-        assertEquals("큰 소리에 귀를 막은 것으로 추정", entityManager.find(ObservationEvent.class, id).getSummary());
+        assertEquals("상황 재정리", entityManager.find(ObservationEvent.class, id).getSummary());
     }
 
     @Test

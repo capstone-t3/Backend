@@ -1,5 +1,7 @@
 package com.example.capstone.event.guidance;
 
+import com.example.capstone.event.ai.AiTestSupport;
+
 import com.example.capstone.child.entity.Child;
 import com.example.capstone.event.controller.ObservationEventController;
 import com.example.capstone.event.entity.EventStatus;
@@ -29,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DataJpaTest
-@Import({EventGuidanceService.class, ObservationEventService.class})
+@Import({AiTestSupport.class, EventGuidanceService.class, ObservationEventService.class})
 class EventGuidanceTests {
 
     @Autowired

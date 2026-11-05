@@ -7,6 +7,9 @@ import com.example.capstone.session.entity.ObservationSession;
 import com.example.capstone.session.entity.SessionStatus;
 import com.example.capstone.session.repository.ObservationSessionRepository;
 import com.example.capstone.session.service.ObservationSessionService;
+import com.example.capstone.session.telemetry.service.SessionTelemetryService;
+import com.example.capstone.session.telemetry.dto.SignalReceptionResponse;
+import com.example.capstone.session.telemetry.dto.AnalysisStatusResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,7 +27,8 @@ class SessionStatusTests {
 
     private final ChildRepository children = mock(ChildRepository.class);
     private final ObservationSessionRepository sessions = mock(ObservationSessionRepository.class);
-    private final ObservationSessionService service = new ObservationSessionService(children, sessions);
+    private final SessionTelemetryService telemetry = mock(SessionTelemetryService.class);
+    private final ObservationSessionService service = new ObservationSessionService(children, sessions, telemetry);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new SessionStatusController(service)).build();
 
     private ObservationSession session() {
@@ -33,6 +37,8 @@ class SessionStatusTests {
         ObservationSession session = ObservationSession.start(child);
         ReflectionTestUtils.setField(session, "id", 1L);
         when(sessions.findById(1L)).thenReturn(Optional.of(session));
+        when(telemetry.getSignalReception(1L)).thenReturn(SignalReceptionResponse.unknown(15));
+        when(telemetry.getAnalysis(1L)).thenReturn(AnalysisStatusResponse.unknown());
         return session;
     }
 

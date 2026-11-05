@@ -1,3 +1,4 @@
+import argparse
 import json
 import pickle
 import time
@@ -25,6 +26,12 @@ DATA_PATH = (
 )
 
 # 데이터 불러오기
+parser = argparse.ArgumentParser(description="Replay sensor batches; DB session binding is explicit and optional")
+parser.add_argument("--observation-session-id", type=int)
+args = parser.parse_args()
+if args.observation_session_id is not None and args.observation_session_id <= 0:
+    parser.error("observation-session-id must be positive")
+
 with DATA_PATH.open("rb") as f:
     data = pickle.load(f, encoding="latin1")
 
@@ -85,6 +92,8 @@ for sequence in range(replay_seconds):
         "acc": acc_batch,
         "eda": eda_batch,
     }
+    if args.observation_session_id is not None:
+        payload["observationSessionId"] = args.observation_session_id
 
     try:
         body = json.dumps(payload, allow_nan=False).encode("utf-8")

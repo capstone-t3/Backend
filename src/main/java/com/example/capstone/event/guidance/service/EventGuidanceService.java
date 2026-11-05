@@ -26,6 +26,11 @@ public class EventGuidanceService {
                 ));
 
         // TODO: 인증 및 아동-보호자 관계 도입 후 안내 조회 권한을 검증한다.
+        if (event.contextVersion() > 0 && (event.getCurrentSituation() == null
+                || event.getCurrentSituation().getContextVersion() != event.contextVersion()
+                || event.getCurrentSituation().getConfirmation() != com.example.capstone.event.ai.entity.EventAiRecord.Match.MATCHED)) {
+            return GuidanceResponse.pending(eventId);
+        }
         return eventGuidanceRepository.findByEvent_Id(eventId)
                 .filter(guidance -> guidance.matchesContext(event))
                 .map(GuidanceResponse::from)

@@ -1,6 +1,8 @@
 package com.example.capstone.event.entity;
 
 import com.example.capstone.session.entity.ObservationSession;
+import com.example.capstone.event.ai.entity.EventAiRecord;
+import com.example.capstone.event.ai.entity.AiInputKind;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -43,6 +45,22 @@ public class ObservationEvent {
     @Enumerated(EnumType.STRING)
     private EventOutcome outcome;
 
+    @Enumerated(EnumType.STRING)
+    private InitialConfirmation initialConfirmation;
+
+    private Instant initiallyConfirmedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "incident_input_id")
+    private EventAiRecord incidentInput;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "current_situation_id")
+    private EventAiRecord currentSituation;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "latest_ai_attempt_id")
+    private EventAiRecord latestAiAttempt;
+    private Long contextVersion;
+
     public static ObservationEvent detect(ObservationSession session, Instant detectedAt) {
         ObservationEvent event = new ObservationEvent();
         event.session = session;
@@ -58,5 +76,39 @@ public class ObservationEvent {
     public void recordFeedback(String actualResponse, EventOutcome outcome) {
         this.actualResponse = actualResponse;
         this.outcome = outcome;
+    }
+
+    public void confirmInitially(InitialConfirmation confirmation) {
+        if (initialConfirmation == null) {
+            initialConfirmation = confirmation;
+            initiallyConfirmedAt = Instant.now();
+        }
+    }
+
+    public long contextVersion() { return contextVersion == null ? 0 : contextVersion; }
+
+    public void startAiAttempt(EventAiRecord record) {
+        latestAiAttempt = record;
+        if (!record.getKind().isFeedback()) {
+            contextVersion = record.getContextVersion();
+            summary = null;
+            status = EventStatus.ANALYZING;
+        }
+        if (record.getKind() == AiInputKind.INCIDENT_AUDIO) incidentInput = record;
+        if (record.getKind() == AiInputKind.GUARDIAN_TEXT) guardianContext = record.getSourceText();
+    }
+
+    public void applySituation(EventAiRecord record) {
+        currentSituation = record;
+        summary = record.getTitle();
+        status = EventStatus.AWAITING_CONFIRMATION;
+    }
+
+    public void finishSituationConfirmation(boolean matches) {
+        status = matches ? EventStatus.CONTEXT_CONFIRMED : EventStatus.AWAITING_CONFIRMATION;
+    }
+
+    public void restoreAiFailure(EventAiRecord record) {
+        if (!record.getKind().isFeedback()) status = record.getPreviousEventStatus();
     }
 }
