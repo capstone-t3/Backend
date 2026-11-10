@@ -3,7 +3,7 @@ from pathlib import Path
 
 import chromadb
 from openai import OpenAI, OpenAIError
-from sentence_transformers import SentenceTransformer, CrossEncoder
+from retrieval import WhoRetriever, collect_evidence as collect_required_evidence
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -11,43 +11,7 @@ CANDIDATE_COUNT = 20
 CONTEXT_COUNT = 3
 
 # 1. 기존 DB 연결
-db_client = chromadb.PersistentClient(
-    path=str(BASE_DIR / "chroma_db")
-)
-
-collection = db_client.get_collection(
-    name="who_cst_bge_m3_v1",
-    embedding_function=None,
-)
-
-data = collection.get(include=["documents", "metadatas"])
-
-if not data["ids"]:
-    raise ValueError("DB에 저장된 청크가 없습니다.")
-
-chunks = {
-    chunk_id: {
-        "id": chunk_id,
-        "text": document,
-        "metadata": metadata or {},
-    }
-    for chunk_id, document, metadata in zip(
-        data["ids"],
-        data["documents"],
-        data["metadatas"],
-    )
-}
-
-# 2. 모델 로딩: 프로그램 시작 시 한 번만 실행
-print("BGE-M3 로딩 중...", flush=True)
-embedder = SentenceTransformer("BAAI/bge-m3", device="cpu")
-
-print("리랭커 로딩 중...", flush=True)
-reranker = CrossEncoder(
-    "BAAI/bge-reranker-v2-m3",
-    device="cpu",
-    max_length=1024,
-)
+retriever = WhoRetriever()
 
 llm_client = OpenAI()
 
@@ -75,103 +39,15 @@ INSTRUCTIONS = """
 
 
 def search_and_rerank(query):
-    # 질문이 자동으로 잘리지 않도록 확인
-    query_tokens = embedder.tokenizer(
-        query, truncation=False
-    )["input_ids"]
-
-    if len(query_tokens) > embedder.max_seq_length:
-        raise ValueError("질문이 너무 깁니다. 짧게 입력해 주세요.")
-
-    # BGE-M3로 질문을 벡터로 변환
-    query_vector = embedder.encode(
-        [query],
-        normalize_embeddings=True,
-    )
-
-    # DB에서 상위 20개 검색
-    result = collection.query(
-        query_embeddings=query_vector.tolist(),
-        n_results=min(CANDIDATE_COUNT, len(chunks)),
-        include=["distances"],
-    )
-
-    candidate_ids = result["ids"][0]
-
-    pairs = [
-        [query, chunks[chunk_id]["text"]]
-        for chunk_id in candidate_ids
-    ]
-
-    # 질문과 문단이 리랭커의 입력 한도를 넘는지 확인
-    for chunk_id, pair in zip(candidate_ids, pairs):
-        tokens = reranker.tokenizer(
-            pair[0],
-            pair[1],
-            truncation=False,
-        )["input_ids"]
-
-        if len(tokens) > 1024:
-            raise ValueError(
-                f"{chunk_id}: 질문과 문단이 1024토큰을 초과합니다."
-            )
-
-    scores = reranker.predict(
-        pairs,
-        batch_size=1,
-        show_progress_bar=True,
-    )
-
-    order = sorted(
-        range(len(scores)),
-        key=lambda index: float(scores[index]),
-        reverse=True,
-    )
-
-    selected_ids = []
-
-    for rank, index in enumerate(order[:CONTEXT_COUNT], start=1):
-        chunk_id = candidate_ids[index]
-        selected_ids.append(chunk_id)
-
-        print(f"\n===== 검색 근거 {rank} =====")
-        print("청크 ID:", chunk_id)
-        print("리랭킹 점수:", round(float(scores[index]), 4))
-        print(chunks[chunk_id]["text"])
-
-    return selected_ids
+    selected, ranking = retriever.search(query)
+    for rank, chunk_id in enumerate(selected, 1):
+        print("Retrieved:", rank, chunk_id, ranking[rank - 1]["score"])
+        print(retriever.chunks[chunk_id]["text"])
+    return selected
 
 
 def collect_evidence(selected_ids):
-    # 필수 연결 근거를 재귀적으로 추가하고 중복 방지
-    evidence = {}
-
-    def add_chunk(chunk_id):
-        if chunk_id in evidence:
-            return
-
-        if chunk_id not in chunks:
-            raise ValueError(
-                f"필수 근거 {chunk_id}가 없어 안내 생성을 보류합니다."
-            )
-
-        chunk = chunks[chunk_id]
-        evidence[chunk_id] = chunk
-
-        required_ids = chunk["metadata"].get(
-            "required_context_chunk_ids", "[]"
-        )
-
-        if isinstance(required_ids, str):
-            required_ids = json.loads(required_ids)
-
-        for required_id in required_ids:
-            add_chunk(required_id)
-
-    for chunk_id in selected_ids:
-        add_chunk(chunk_id)
-
-    return list(evidence.values())
+    return collect_required_evidence(retriever.chunks, selected_ids)
 
 
 while True:

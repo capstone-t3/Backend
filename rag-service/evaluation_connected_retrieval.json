@@ -1,0 +1,497 @@
+{
+  "scope": "retrieval_only_not_guidance_faithfulness",
+  "cases": [
+    {
+      "caseId": "transition",
+      "top3": [
+        "WHO_CST_KO_010",
+        "WHO_CST_KO_002",
+        "WHO_CST_KO_039"
+      ],
+      "hitAt3": 1,
+      "recallAt3": 1.0,
+      "evidenceIds": [
+        "WHO_CST_KO_010",
+        "WHO_CST_KO_002",
+        "WHO_CST_KO_039"
+      ],
+      "ranking": [
+        {
+          "chunkId": "WHO_CST_KO_010",
+          "score": 0.0215904600918293
+        },
+        {
+          "chunkId": "WHO_CST_KO_002",
+          "score": 0.020031223073601723
+        },
+        {
+          "chunkId": "WHO_CST_KO_039",
+          "score": 0.012821769341826439
+        },
+        {
+          "chunkId": "WHO_CST_KO_015",
+          "score": 0.004181401804089546
+        },
+        {
+          "chunkId": "WHO_CST_KO_014",
+          "score": 0.003853719448670745
+        },
+        {
+          "chunkId": "WHO_CST_KO_024",
+          "score": 0.0037199887447059155
+        },
+        {
+          "chunkId": "WHO_CST_KO_005",
+          "score": 0.001859335578046739
+        },
+        {
+          "chunkId": "WHO_CST_KO_036",
+          "score": 0.0017783406656235456
+        },
+        {
+          "chunkId": "WHO_CST_KO_040",
+          "score": 0.0016468199901282787
+        },
+        {
+          "chunkId": "WHO_CST_KO_013",
+          "score": 0.0014007677091285586
+        },
+        {
+          "chunkId": "WHO_CST_KO_047",
+          "score": 0.001220012898556888
+        },
+        {
+          "chunkId": "WHO_CST_KO_009",
+          "score": 0.0011888733133673668
+        },
+        {
+          "chunkId": "WHO_CST_KO_037",
+          "score": 0.0011120818089693785
+        },
+        {
+          "chunkId": "WHO_CST_KO_007",
+          "score": 0.0008978674886748195
+        },
+        {
+          "chunkId": "WHO_CST_KO_025",
+          "score": 0.0007879140321165323
+        },
+        {
+          "chunkId": "WHO_CST_KO_022",
+          "score": 0.0004220062983222306
+        },
+        {
+          "chunkId": "WHO_CST_KO_038",
+          "score": 0.0004065170942340046
+        },
+        {
+          "chunkId": "WHO_CST_KO_019",
+          "score": 0.00030545549816451967
+        },
+        {
+          "chunkId": "WHO_CST_KO_048",
+          "score": 0.00021126844512764364
+        },
+        {
+          "chunkId": "WHO_CST_KO_023",
+          "score": 7.048511179164052e-05
+        }
+      ],
+      "seconds": 21.592
+    },
+    {
+      "caseId": "communication_observation",
+      "top3": [
+        "WHO_CST_KO_015",
+        "WHO_CST_KO_019",
+        "WHO_CST_KO_023"
+      ],
+      "hitAt3": 1,
+      "recallAt3": 1.0,
+      "evidenceIds": [
+        "WHO_CST_KO_015",
+        "WHO_CST_KO_019",
+        "WHO_CST_KO_023"
+      ],
+      "ranking": [
+        {
+          "chunkId": "WHO_CST_KO_015",
+          "score": 0.43957898020744324
+        },
+        {
+          "chunkId": "WHO_CST_KO_019",
+          "score": 0.3602815270423889
+        },
+        {
+          "chunkId": "WHO_CST_KO_023",
+          "score": 0.2540909945964813
+        },
+        {
+          "chunkId": "WHO_CST_KO_021",
+          "score": 0.1529178023338318
+        },
+        {
+          "chunkId": "WHO_CST_KO_028",
+          "score": 0.14560815691947937
+        },
+        {
+          "chunkId": "WHO_CST_KO_025",
+          "score": 0.12266015261411667
+        },
+        {
+          "chunkId": "WHO_CST_KO_022",
+          "score": 0.08104315400123596
+        },
+        {
+          "chunkId": "WHO_CST_KO_020",
+          "score": 0.07690157741308212
+        },
+        {
+          "chunkId": "WHO_CST_KO_037",
+          "score": 0.07174795866012573
+        },
+        {
+          "chunkId": "WHO_CST_KO_027",
+          "score": 0.06423838436603546
+        },
+        {
+          "chunkId": "WHO_CST_KO_024",
+          "score": 0.03216695412993431
+        },
+        {
+          "chunkId": "WHO_CST_KO_038",
+          "score": 0.025011051446199417
+        },
+        {
+          "chunkId": "WHO_CST_KO_008",
+          "score": 0.01144376676529646
+        },
+        {
+          "chunkId": "WHO_CST_KO_009",
+          "score": 0.004443892277777195
+        },
+        {
+          "chunkId": "WHO_CST_KO_032",
+          "score": 0.0038113316986709833
+        },
+        {
+          "chunkId": "WHO_CST_KO_016",
+          "score": 0.0028624292463064194
+        },
+        {
+          "chunkId": "WHO_CST_KO_010",
+          "score": 0.0015942453173920512
+        },
+        {
+          "chunkId": "WHO_CST_KO_013",
+          "score": 0.0015836548991501331
+        },
+        {
+          "chunkId": "WHO_CST_KO_004",
+          "score": 0.0004032908473163843
+        },
+        {
+          "chunkId": "WHO_CST_KO_046",
+          "score": 0.00037774830707348883
+        }
+      ],
+      "seconds": 19.983
+    },
+    {
+      "caseId": "communication_support",
+      "top3": [
+        "WHO_CST_KO_023",
+        "WHO_CST_KO_021",
+        "WHO_CST_KO_016"
+      ],
+      "hitAt3": 0,
+      "recallAt3": 0.0,
+      "evidenceIds": [
+        "WHO_CST_KO_023",
+        "WHO_CST_KO_021",
+        "WHO_CST_KO_016"
+      ],
+      "ranking": [
+        {
+          "chunkId": "WHO_CST_KO_023",
+          "score": 0.8951805233955383
+        },
+        {
+          "chunkId": "WHO_CST_KO_021",
+          "score": 0.3424859941005707
+        },
+        {
+          "chunkId": "WHO_CST_KO_016",
+          "score": 0.322203129529953
+        },
+        {
+          "chunkId": "WHO_CST_KO_022",
+          "score": 0.2196243703365326
+        },
+        {
+          "chunkId": "WHO_CST_KO_028",
+          "score": 0.19063766300678253
+        },
+        {
+          "chunkId": "WHO_CST_KO_027",
+          "score": 0.14953061938285828
+        },
+        {
+          "chunkId": "WHO_CST_KO_046",
+          "score": 0.12185921519994736
+        },
+        {
+          "chunkId": "WHO_CST_KO_015",
+          "score": 0.09477978944778442
+        },
+        {
+          "chunkId": "WHO_CST_KO_019",
+          "score": 0.09089868515729904
+        },
+        {
+          "chunkId": "WHO_CST_KO_049",
+          "score": 0.08255995810031891
+        },
+        {
+          "chunkId": "WHO_CST_KO_020",
+          "score": 0.07747596502304077
+        },
+        {
+          "chunkId": "WHO_CST_KO_010",
+          "score": 0.06612738221883774
+        },
+        {
+          "chunkId": "WHO_CST_KO_036",
+          "score": 0.05350755900144577
+        },
+        {
+          "chunkId": "WHO_CST_KO_032",
+          "score": 0.046269483864307404
+        },
+        {
+          "chunkId": "WHO_CST_KO_030",
+          "score": 0.036416299641132355
+        },
+        {
+          "chunkId": "WHO_CST_KO_024",
+          "score": 0.03106749802827835
+        },
+        {
+          "chunkId": "WHO_CST_KO_025",
+          "score": 0.029110796749591827
+        },
+        {
+          "chunkId": "WHO_CST_KO_037",
+          "score": 0.02500852197408676
+        },
+        {
+          "chunkId": "WHO_CST_KO_008",
+          "score": 0.016928525641560555
+        },
+        {
+          "chunkId": "WHO_CST_KO_013",
+          "score": 0.006937257945537567
+        }
+      ],
+      "seconds": 23.055
+    },
+    {
+      "caseId": "handwashing",
+      "top3": [
+        "WHO_CST_KO_031",
+        "WHO_CST_KO_048",
+        "WHO_CST_KO_030"
+      ],
+      "hitAt3": 1,
+      "recallAt3": 1.0,
+      "evidenceIds": [
+        "WHO_CST_KO_031",
+        "WHO_CST_KO_048",
+        "WHO_CST_KO_030"
+      ],
+      "ranking": [
+        {
+          "chunkId": "WHO_CST_KO_031",
+          "score": 0.8655325174331665
+        },
+        {
+          "chunkId": "WHO_CST_KO_048",
+          "score": 0.40079444646835327
+        },
+        {
+          "chunkId": "WHO_CST_KO_030",
+          "score": 0.24045401811599731
+        },
+        {
+          "chunkId": "WHO_CST_KO_026",
+          "score": 0.007663542404770851
+        },
+        {
+          "chunkId": "WHO_CST_KO_032",
+          "score": 0.0054077566601336
+        },
+        {
+          "chunkId": "WHO_CST_KO_014",
+          "score": 0.001497612684033811
+        },
+        {
+          "chunkId": "WHO_CST_KO_047",
+          "score": 0.0013647751184180379
+        },
+        {
+          "chunkId": "WHO_CST_KO_037",
+          "score": 0.0009613365982659161
+        },
+        {
+          "chunkId": "WHO_CST_KO_007",
+          "score": 0.0009261858649551868
+        },
+        {
+          "chunkId": "WHO_CST_KO_015",
+          "score": 0.0008923018467612565
+        },
+        {
+          "chunkId": "WHO_CST_KO_010",
+          "score": 0.0008334240410476923
+        },
+        {
+          "chunkId": "WHO_CST_KO_028",
+          "score": 0.0005063711432740092
+        },
+        {
+          "chunkId": "WHO_CST_KO_004",
+          "score": 0.00047603214625269175
+        },
+        {
+          "chunkId": "WHO_CST_KO_021",
+          "score": 0.00047106255078688264
+        },
+        {
+          "chunkId": "WHO_CST_KO_009",
+          "score": 0.0003881530719809234
+        },
+        {
+          "chunkId": "WHO_CST_KO_025",
+          "score": 0.00038299354491755366
+        },
+        {
+          "chunkId": "WHO_CST_KO_027",
+          "score": 0.0003476383280940354
+        },
+        {
+          "chunkId": "WHO_CST_KO_008",
+          "score": 0.00029981008265167475
+        },
+        {
+          "chunkId": "WHO_CST_KO_013",
+          "score": 0.00025048223324120045
+        },
+        {
+          "chunkId": "WHO_CST_KO_046",
+          "score": 0.00020299140305723995
+        }
+      ],
+      "seconds": 34.836
+    },
+    {
+      "caseId": "caregiver",
+      "top3": [
+        "WHO_CST_KO_049",
+        "WHO_CST_KO_014",
+        "WHO_CST_KO_005"
+      ],
+      "hitAt3": 1,
+      "recallAt3": 1.0,
+      "evidenceIds": [
+        "WHO_CST_KO_049",
+        "WHO_CST_KO_014",
+        "WHO_CST_KO_005"
+      ],
+      "ranking": [
+        {
+          "chunkId": "WHO_CST_KO_049",
+          "score": 0.04156690090894699
+        },
+        {
+          "chunkId": "WHO_CST_KO_014",
+          "score": 0.0009925190825015306
+        },
+        {
+          "chunkId": "WHO_CST_KO_005",
+          "score": 0.00034309402690269053
+        },
+        {
+          "chunkId": "WHO_CST_KO_039",
+          "score": 0.00033490476198494434
+        },
+        {
+          "chunkId": "WHO_CST_KO_048",
+          "score": 0.00011442269897088408
+        },
+        {
+          "chunkId": "WHO_CST_KO_010",
+          "score": 5.991928628645837e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_024",
+          "score": 5.097327448311262e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_046",
+          "score": 4.2702609789557755e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_009",
+          "score": 3.9054044464137405e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_013",
+          "score": 2.600430707389023e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_026",
+          "score": 2.553849117248319e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_037",
+          "score": 2.3864902686909772e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_030",
+          "score": 2.370600850554183e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_021",
+          "score": 2.1585085050901398e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_036",
+          "score": 2.092051727231592e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_019",
+          "score": 2.0901292373309843e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_047",
+          "score": 2.060810584225692e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_007",
+          "score": 2.0447523638722487e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_023",
+          "score": 1.919955320772715e-05
+        },
+        {
+          "chunkId": "WHO_CST_KO_028",
+          "score": 1.6189882444450632e-05
+        }
+      ],
+      "seconds": 27.131
+    }
+  ],
+  "meanHitAt3": 0.8,
+  "meanRecallAt3": 0.8
+}

@@ -28,6 +28,15 @@ public class GuidanceCandidate {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String description;
 
+    @Column(columnDefinition = "TEXT") private String applicableWhen;
+
+    public GuidanceCandidate(String title, String description, String applicableWhen, List<GuidanceSource> sources) {
+        this(title, description, sources);
+        this.applicableWhen = applicableWhen;
+    }
+
+    void attachReplacement(EventGuidance guidance) { this.guidance = guidance; }
+
     @ElementCollection
     @CollectionTable(name = "guidance_candidate_sources", joinColumns = @JoinColumn(name = "candidate_id"))
     @OrderColumn(name = "source_order")

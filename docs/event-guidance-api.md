@@ -2,6 +2,10 @@
 
 `GET /events/{eventId}/guidance`
 
+생성 연결은 [RAG 안내 생성 API](guidance-generation-api.md)에 구현했다.
+현재 확인된 상황으로 `POST /events/{eventId}/guidance`를 호출해 생성·저장하며 GET은 조회만 수행한다.
+응답에 summary/questions/generatedAt, 후보 적용 조건과 출처 ID·페이지·인용문을 추가했다.
+
 STT·LLM 파이프라인의 상황 결과가 있으면 현재 버전이 MATCHED로 확인되어야 안내를 반환한다.
 미확인·정보 부족·수정 중인 상황은 PENDING이다. [상황 확인과 저장된 안내 스냅샷](stt-llm-pipeline.md)을 참고한다.
 

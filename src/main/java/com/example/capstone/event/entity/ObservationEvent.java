@@ -115,6 +115,12 @@ public class ObservationEvent {
         status = matches ? EventStatus.CONTEXT_CONFIRMED : EventStatus.AWAITING_CONFIRMATION;
     }
 
+    public void startGuidance() { status = EventStatus.GENERATING_GUIDANCE; }
+    public void finishGuidance(boolean ready) { status = ready ? EventStatus.GUIDANCE_READY : EventStatus.GUIDANCE_WITHHELD; }
+    public void failGuidance(EventStatus previous) {
+        if (status == EventStatus.GENERATING_GUIDANCE) status = previous;
+    }
+
     public void restoreAiFailure(EventAiRecord record) {
         if (!record.getKind().isFeedback()) status = record.getPreviousEventStatus();
     }

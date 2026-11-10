@@ -10,7 +10,7 @@
 | 사건 녹음 | 기존 whisper-1 CLI만 있고 서버 업로드 연결 없음 | 업로드·파일 저장·전사·세션 기준 시간·상황 추정·상세 조회 연결 |
 | 보호자 설명 | 텍스트 저장만 가능 | 음성/텍스트 저장과 공통 STT·LLM 재분석, 원문 및 이전 추정 보존 |
 | 상황 일치 확인 | 최초 스트레스 확인만 존재 | 별도의 상황 버전 일치 확인 API 추가 |
-| RAG·대응 생성 | 안내·후보·출처 모델과 저장 결과 조회만 존재 | 검색기/생성기는 미구현으로 유지. LLM 자체 지식이나 임의 URL로 대체하지 않음 |
+| RAG·대응 생성 | 안내·후보·출처 모델과 저장 결과 조회만 존재 | 후속 [RAG 안내 생성 API](guidance-generation-api.md)에서 프로필·기존 지침·WHO 검색·구조화 생성·검증·저장을 연결 |
 | 대응 후 피드백 | 별도 STT·LLM 코드, 여러 이력 허용 | 공통 구성 요소 재사용. 사건당 한 건, 중복은 AI 호출 전 409 |
 
 ## 공통 STT·LLM 구성
@@ -131,7 +131,7 @@ feedback의 UNKNOWN은 정상적으로 추출한 판단 불가 결과이며 처�
 새 상황 처리가 시작되면 이전 요약을 현재 요약으로 표시하지 않도록 summary를 비운다.
 이전 추정 자체는 원문·결과 레코드에 남는다. GET은 STT/LLM을 호출하거나 결과를 새로 저장하지 않는다.
 현재 상황이 미확인/수정 중이면 GET /events/{eventId}/guidance는 PENDING이다.
-RAG 생성기가 없으므로 상황 확인만으로 READY 안내를 만들지 않는다. 이후 별도의 검색·검증·생성 단계를 연결해야 한다.
+상황 확인만으로 READY 안내를 만들지 않는다. 후속 POST /events/{eventId}/guidance가 검색·검증·생성·저장을 수행한다.
 
 프로세스가 강제 종료돼 PROCESSING 예약만 남은 작업의 자동 복구는 미구현이다.
 실제 유료 호출 완료 여부를 확인하지 않고 자동 재실행하지 않는다. DB와 원본 파일을 함께 보존해야 한다.
@@ -161,7 +161,8 @@ Python 환경에 stt/requirements.txt를 설치하고 서버를 해당 환경변
 기존 FEEDBACK_PYTHON은 Python 경로의 하위 호환 값이다. FEEDBACK_MODEL 대신 OPENAI_LLM_MODEL을 사용한다.
 
 공식 문서에서 [gpt-5.6-luna](https://developers.openai.com/api/docs/models/gpt-5.6-luna)의 Responses/Structured Outputs 지원을 확인했다.
-STT는 whisper-1을 유지한다. [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) 형식을 사용하며 RAG 도구는 호출하지 않는다.
+STT는 whisper-1을 유지한다. [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) 형식을 사용한다.
+상황/피드백 단계는 RAG를 호출하지 않으며, 대응 생성 단계의 검색 연결은 별도 안내 생성 API에서 수행한다.
 
 계정 모델 조회 명령:
 

@@ -22,6 +22,7 @@ public class EventAiStore {
     private final EventAiRecordRepository records;
     private final EventFeedbackRepository feedbacks;
     private final com.example.capstone.event.guidance.repository.EventGuidanceRepository guidances;
+    private final com.example.capstone.event.guidance.repository.GuidanceGenerationRepository guidanceRuns;
 
     @Transactional(readOnly = true)
     public com.example.capstone.event.dto.response.EventDetailResponse getEvent(Long id) {
@@ -39,6 +40,7 @@ public class EventAiStore {
     public Job begin(Long eventId, AiInputKind kind, String text, String filename, Long offset) {
         ObservationEvent event = event(eventId, true);
         if (!kind.isFeedback()) event.requireDistressConfirmation();
+        checkGuidanceIdle(eventId);
         // TODO: 인증/보호자 관계 도입 후 외부 처리 전에 접근 권한을 검증한다.
         if (kind.isFeedback() && feedbacks.existsByEvent_Id(eventId)) throw conflict("이미 피드백이 저장된 사건입니다.");
         if (event.getLatestAiAttempt() != null && event.getLatestAiAttempt().getStatus() == EventAiRecord.Status.PROCESSING)
@@ -67,6 +69,7 @@ public class EventAiStore {
     public Job retryIncident(Long eventId) {
         ObservationEvent event = event(eventId, true);
         event.requireDistressConfirmation();
+        checkGuidanceIdle(eventId);
         if (event.getLatestAiAttempt() != null && event.getLatestAiAttempt().getStatus() == EventAiRecord.Status.PROCESSING)
             throw conflict("이미 처리가 진행 중입니다.");
         EventAiRecord previous = event.getIncidentInput();
@@ -92,6 +95,7 @@ public class EventAiStore {
     public void confirm(Long eventId, Long situationId, boolean matches) {
         ObservationEvent event = event(eventId, true);
         event.requireDistressConfirmation();
+        checkGuidanceIdle(eventId);
         EventAiRecord situation = event.getCurrentSituation();
         if (situation == null || !situation.getId().equals(situationId)
                 || !Objects.equals(situation.getContextVersion(), event.contextVersion()))
@@ -132,6 +136,11 @@ public class EventAiStore {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 사건이 존재하지 않습니다."));
     }
     private ResponseStatusException conflict(String message) { return new ResponseStatusException(HttpStatus.CONFLICT, message); }
+    private void checkGuidanceIdle(Long eventId) {
+        if (guidanceRuns.existsByEvent_IdAndStatus(eventId,
+                com.example.capstone.event.guidance.entity.GuidanceGeneration.Status.PROCESSING))
+            throw conflict("안내 생성 중에는 상황을 변경할 수 없습니다.");
+    }
     public record Job(Long id, Long eventId, Long sessionId, AiInputKind kind, String filename,
                       Long offset, JsonNode incidentTranscript, String guardianContext) { }
 }
