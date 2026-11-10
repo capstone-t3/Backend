@@ -15,6 +15,7 @@ import com.example.capstone.event.service.ObservationEventService;
 import com.example.capstone.session.entity.ObservationSession;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -59,13 +60,21 @@ class EventFeedbackTests {
     private FeedbackExtractor extractor;
     @Autowired
     private com.example.capstone.event.ai.service.EventAiClient speech;
+    @Autowired
+    private com.example.capstone.event.ai.service.EnvironmentalAudioAnalyzer environment;
 
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
+        clearInvocations(environment);
         mvc = MockMvcBuilders.standaloneSetup(new EventFeedbackController(service, store),
                 new ObservationEventController(eventService)).build();
+    }
+
+    @AfterEach
+    void feedbackNeverAnalyzesIncidentEnvironment() {
+        verifyNoInteractions(environment);
     }
 
     private ObservationEvent event() {

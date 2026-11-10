@@ -129,6 +129,7 @@ class EnvironmentalAudioTests {
             }).when(analyzer).analyze(eq(id), anyLong(), any(), anyLong());
             upload(id);
             mvc.perform(get("/events/{id}/audio/environment", id)).andExpect(jsonPath("$.status").value("FAILED"))
+                    .andExpect(jsonPath("$.message").value("환경음 분석을 사용할 수 없습니다. STT 전사문과 보호자 설명으로 상황을 확인해 주세요."))
                     .andExpect(jsonPath("$.failureCode").isNotEmpty()).andExpect(jsonPath("$.candidates").isEmpty());
             assertNotNull(event.getIncidentInput().getTranscriptionJson());
             assertEquals(EventAiRecord.Status.COMPLETED, event.getIncidentInput().getStatus());
@@ -220,5 +221,20 @@ class EnvironmentalAudioTests {
                 .andExpect(status().isBadGateway());
         assertNotNull(em.find(ObservationEvent.class, id).getIncidentInput().getTranscriptionJson());
         assertEquals(EventAiRecord.Status.FAILED, em.find(ObservationEvent.class, id).getLatestAiAttempt().getStatus());
+    }
+
+    @Test void unavailableEnvironmentStillAllowsGuardianSupplementAndSituationConfirmation() throws Exception {
+        var event = event(InitialConfirmation.DISTRESS_CONFIRMED);
+        Long id = event.getId();
+        doReturn(EnvironmentalAudioValidation.failed("MODEL_UNAVAILABLE")).when(analyzer).analyze(eq(id), anyLong(), any(), anyLong());
+        upload(id);
+        mvc.perform(patch("/events/{id}/context", id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"guardianContext\":\"장난감이 고장나서 더 놀 수 없었어요\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.incidentAudio.environmentalAudio.status").value("FAILED"))
+                .andExpect(jsonPath("$.situation.situationInput.environmentalAudio.status").value("FAILED"));
+        situations.confirm(id, event.getCurrentSituation().getId(), true);
+        assertEquals(EventStatus.CONTEXT_CONFIRMED, event.getStatus());
+        assertEquals(InitialConfirmation.DISTRESS_CONFIRMED, event.getInitialConfirmation());
+        verify(analyzer, times(1)).analyze(eq(id), anyLong(), any(), anyLong());
     }
 }

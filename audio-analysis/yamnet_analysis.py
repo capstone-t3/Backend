@@ -141,7 +141,8 @@ def analyze(path, session_id=None, offset_ms=0, *, model_loader=load_model, deco
 
 def failed(code):
     return {"model": MODEL, "status": "FAILED", "failureCode": code, "candidates": [],
-            "scoreMeaning": SCORE_MEANING}
+            "scoreMeaning": SCORE_MEANING,
+            "message": "환경음 분석을 사용할 수 없습니다. STT 전사문과 보호자 설명으로 상황을 확인해 주세요."}
 
 
 def main():

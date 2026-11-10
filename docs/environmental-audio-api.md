@@ -118,6 +118,7 @@ STT의 NO_SPEECH_DETECTED도 환경음 무음과 다르다. 말이 없더라도 
   "model": "yamnet/1",
   "status": "FAILED",
   "failureCode": "MODEL_UNAVAILABLE",
+  "message": "환경음 분석을 사용할 수 없습니다. STT 전사문과 보호자 설명으로 상황을 확인해 주세요.",
   "scoreMeaning": "MODEL_ACTIVATION_NOT_PROBABILITY",
   "candidates": []
 }

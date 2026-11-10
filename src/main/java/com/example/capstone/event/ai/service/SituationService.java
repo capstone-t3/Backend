@@ -56,6 +56,8 @@ public class SituationService {
                     try {
                         environmental = environment.analyze(job.eventId(), job.sessionId(), original, job.offset());
                         EnvironmentalAudioValidation.validate(environmental, job.sessionId(), job.offset(), EnvironmentalAudioValidation.sha256(original));
+                        if ("FAILED".equals(environmental.path("status").asString()))
+                            environmental = EnvironmentalAudioValidation.failed(environmental.path("failureCode").asString());
                     } catch (RuntimeException exception) {
                         String code = exception instanceof ResponseStatusException status ? "HTTP_" + status.getStatusCode().value() : "ANALYSIS_FAILED";
                         environmental = EnvironmentalAudioValidation.failed(code);

@@ -27,7 +27,8 @@ public final class EnvironmentalAudioValidation {
 
     public static JsonNode failed(String code) {
         var result = JsonMapper.builder().build().createObjectNode().put("model", "yamnet/1").put("status", "FAILED")
-                .put("failureCode", code).put("scoreMeaning", SCORE_MEANING);
+                .put("failureCode", code).put("scoreMeaning", SCORE_MEANING)
+                .put("message", "환경음 분석을 사용할 수 없습니다. STT 전사문과 보호자 설명으로 상황을 확인해 주세요.");
         result.putArray("candidates");
         return result;
     }
