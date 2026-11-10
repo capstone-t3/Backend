@@ -83,7 +83,10 @@ public class ObservationEvent {
             initialConfirmation = confirmation;
             initiallyConfirmedAt = Instant.now();
         }
+        if (incidentInput != null) incidentInput.reflectInitialConfirmation(initialConfirmation);
     }
+
+    public void storeIncidentInput(EventAiRecord recording) { incidentInput = recording; }
 
     public void requireDistressConfirmation() {
         if (initialConfirmation != InitialConfirmation.DISTRESS_CONFIRMED) {

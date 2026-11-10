@@ -2,6 +2,10 @@
 
 `POST /events/{eventId}/confirmation`
 
+후속 [워치 녹음 보관 정책](recording-buffer-policy.md)에서 확인 전 파일 보관을 추가했다.
+POST /events/{eventId}/audio/recordings는 저장만 가능하며, DISTRESS_CONFIRMED 확인 후에만 워커가 분석한다.
+이 문서의 분석 차단 정책과 기존 POST .../audio의 409 동작은 유지한다.
+
 ```json
 {"confirmation":"UNCERTAIN"}
 ```

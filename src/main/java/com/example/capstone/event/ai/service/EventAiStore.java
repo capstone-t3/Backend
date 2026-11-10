@@ -13,6 +13,13 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.Objects;
+import com.example.capstone.event.ai.dto.IncidentRecordingRequest;
+import com.example.capstone.event.entity.InitialConfirmation;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.PageRequest;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +42,74 @@ public class EventAiStore {
 
     @Transactional(readOnly = true)
     public void checkSituationAccess(Long id) { event(id, false).requireDistressConfirmation(); }
+
+    @Transactional(readOnly = true)
+    public void checkRecordingMetadata(Long id, IncidentRecordingRequest metadata) {
+        validateRecording(event(id, false), metadata);
+    }
+
+    @Transactional
+    public StoredRecording storeRecording(Long eventId, IncidentRecordingRequest metadata, String filename, String hash) {
+        ObservationEvent event = event(eventId, true);
+        validateRecording(event, metadata);
+        Instant start = metadata.recordingStartedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant end = metadata.recordingEndedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        // TODO: 워치 인증과 아동-보호자 관계 검증은 파일 보관 전에 연결해야 한다.
+        EventAiRecord previous = event.getIncidentInput();
+        if (previous != null) {
+            if (Objects.equals(previous.getOriginalSha256(), hash)
+                    && start.equals(previous.getRecordingStartedAt()) && end.equals(previous.getRecordingEndedAt()))
+                return new StoredRecording(previous.getId(), false);
+            throw conflict("이미 다른 사건 녹음이 저장되어 있습니다.");
+        }
+        checkGuidanceIdle(eventId);
+        if (event.getLatestAiAttempt() != null && event.getLatestAiAttempt().getStatus() == EventAiRecord.Status.PROCESSING)
+            throw conflict("다른 분석 처리가 진행 중입니다.");
+        Instant sessionStart = event.getSession().getStartedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant detected = event.getDetectedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        long offset = Duration.between(sessionStart, start).toMillis();
+        Instant desiredStart = detected.minusSeconds(300);
+        if (desiredStart.isBefore(sessionStart)) desiredStart = sessionStart;
+        EventAiRecord record = records.save(EventAiRecord.stored(event, filename, offset, start,
+                end, hash, start.equals(desiredStart) && end.equals(detected)));
+        event.storeIncidentInput(record);
+        return new StoredRecording(record.getId(), true);
+    }
+
+    private void validateRecording(ObservationEvent event, IncidentRecordingRequest metadata) {
+        if (metadata == null || metadata.sessionId() == null || metadata.recordingStartedAt() == null || metadata.recordingEndedAt() == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "세션 ID와 녹음 시작·종료 시각이 필요합니다.");
+        var session = event.getSession();
+        Instant start = metadata.recordingStartedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant end = metadata.recordingEndedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        Instant detected = event.getDetectedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        if (!metadata.sessionId().equals(session.getId()) || !start.isBefore(end)
+                || start.isBefore(session.getStartedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)) || start.isBefore(detected.minusSeconds(300))
+                || end.isAfter(detected) || Duration.between(start, end).compareTo(Duration.ofMinutes(5)) > 0
+                || session.getEndedAt() != null && end.isAfter(session.getEndedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사건의 세션과 감지 직전 최대 5분 녹음 구간을 확인해주세요.");
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> queuedRecordings() {
+        return records.findQueuedIds(EventAiRecord.Status.QUEUED, InitialConfirmation.DISTRESS_CONFIRMED, PageRequest.of(0, 20));
+    }
+
+    @Transactional
+    public Optional<Job> claimQueuedRecording(Long recordId) {
+        Long eventId = records.findEventId(recordId).orElse(null);
+        if (eventId == null) return Optional.empty();
+        ObservationEvent event = event(eventId, true);
+        EventAiRecord record = records.findById(recordId).orElseThrow();
+        if (record.getStatus() != EventAiRecord.Status.QUEUED || event.getInitialConfirmation() != InitialConfirmation.DISTRESS_CONFIRMED
+                || event.getIncidentInput() == null || !recordId.equals(event.getIncidentInput().getId())
+                || event.getLatestAiAttempt() != null && event.getLatestAiAttempt().getStatus() == EventAiRecord.Status.PROCESSING
+                || guidanceRuns.existsByEvent_IdAndStatus(eventId, com.example.capstone.event.guidance.entity.GuidanceGeneration.Status.PROCESSING))
+            return Optional.empty();
+        record.activate(event.contextVersion() + 1, event.getStatus());
+        event.startAiAttempt(record);
+        return Optional.of(job(record));
+    }
 
     @Transactional
     public Job begin(Long eventId, AiInputKind kind, String text, String filename, Long offset) {
@@ -97,6 +172,7 @@ public class EventAiStore {
             throw conflict("실패한 사건 녹음 처리만 재시도할 수 있습니다.");
         EventAiRecord record = records.save(EventAiRecord.start(event, AiInputKind.INCIDENT_AUDIO, null,
                 previous.getStoredFilename(), previous.getClipStartOffsetMs(), event.contextVersion() + 1));
+        record.copyRecordingMetadata(previous);
         if (previous.getTranscriptionJson() != null) record.transcribed(JSON.readTree(previous.getTranscriptionJson()));
         if (previous.getEnvironmentalAudioJson() != null) {
             JsonNode environmental = JSON.readTree(previous.getEnvironmentalAudioJson());
@@ -116,10 +192,13 @@ public class EventAiStore {
             throw conflict("이미 처리가 진행 중입니다.");
         EventAiRecord previous = event.getIncidentInput();
         if (previous == null || previous.getStoredFilename() == null) throw conflict("사건 녹음이 필요합니다.");
+        if (previous.getStatus() != EventAiRecord.Status.COMPLETED && previous.getStatus() != EventAiRecord.Status.FAILED)
+            throw conflict("확인·분석 대기 중인 녹음은 환경음 재시도를 할 수 없습니다.");
         if (previous.getEnvironmentalAudioJson() != null && !"FAILED".equals(JSON.readTree(previous.getEnvironmentalAudioJson()).path("status").asString()))
             throw conflict("환경음 분석은 누락되거나 실패한 경우에만 재시도할 수 있습니다.");
         EventAiRecord record = records.save(EventAiRecord.start(event, AiInputKind.INCIDENT_AUDIO, null,
                 previous.getStoredFilename(), previous.getClipStartOffsetMs(), event.contextVersion() + 1));
+        record.copyRecordingMetadata(previous);
         if (previous.getTranscriptionJson() != null) record.transcribed(JSON.readTree(previous.getTranscriptionJson()));
         record.awaitEnvironment();
         event.startAiAttempt(record);
@@ -188,4 +267,5 @@ public class EventAiStore {
     }
     public record Job(Long id, Long eventId, Long sessionId, AiInputKind kind, String filename,
                       Long offset, JsonNode incidentTranscript, String guardianContext, JsonNode environmentalAudio) { }
+    public record StoredRecording(Long id, boolean created) { }
 }

@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.example.capstone.recorder.demo'
+    compileSdk 36
+    defaultConfig {
+        applicationId providers.gradleProperty('observerApplicationId').getOrElse('com.example.capstone.observer')
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        manifestPlaceholders = [cleartextTraffic: 'false']
+    }
+    buildTypes { debug { manifestPlaceholders = [cleartextTraffic: 'true'] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation project(':phone') }

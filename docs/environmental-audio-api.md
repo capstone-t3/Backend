@@ -30,6 +30,9 @@ New-Item -ItemType Directory -Force audio-analysis/outputs | Out-Null
 
 ## 기존 API에 연결
 
+워치의 확인 전 전송은 [보관 전용 API](recording-buffer-policy.md)를 사용한다.
+이 경로에서는 파일을 보관한 뒤 DISTRESS_CONFIRMED일 때만 워커가 아래 분석 흐름을 실행한다.
+
 기존 `POST /events/{eventId}/audio`의 file/clipStartOffsetMs 계약을 유지한다.
 
 ```text

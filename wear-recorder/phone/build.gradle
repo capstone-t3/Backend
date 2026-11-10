@@ -1,0 +1,11 @@
+plugins { id 'com.android.library' }
+android {
+    namespace 'com.example.capstone.recorder.phone'
+    compileSdk 36
+    defaultConfig { minSdk 30 }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    api project(':core')
+    implementation 'com.google.android.gms:play-services-wearable:20.0.1'
+}
