@@ -57,7 +57,7 @@ class EventWireframeTests {
     }
 
     @Test
-    void twoExplicitChoicesUseSeparateConfirmationAndKeepEffectAndProcessingStatus() throws Exception {
+    void threeExplicitChoicesUseSeparateConfirmationAndKeepEffectAndProcessingStatus() throws Exception {
         for (InitialConfirmation choice : InitialConfirmation.values()) {
             ObservationEvent event = event();
             event.recordFeedback("기존 대응", EventOutcome.INEFFECTIVE);
@@ -72,6 +72,20 @@ class EventWireframeTests {
             entityManager.flush();
             entityManager.clear();
             assertEquals(choice, entityManager.find(ObservationEvent.class, id).getInitialConfirmation());
+        }
+    }
+
+    @Test
+    void uncertainCanBeResolvedLaterWithoutTreatingItAsDistressOrFeedback() throws Exception {
+        for (String choice : new String[] {"DISTRESS_CONFIRMED", "FALSE_ALARM"}) {
+            Long id = event().getId();
+            mvc.perform(post("/events/{id}/confirmation", id).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"confirmation\":\"UNCERTAIN\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.initialConfirmation").value("UNCERTAIN"))
+                    .andExpect(content().json("{\"outcome\":null,\"status\":\"DETECTED\"}"));
+            mvc.perform(post("/events/{id}/confirmation", id).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"confirmation\":\"" + choice + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.initialConfirmation").value(choice));
         }
     }
 

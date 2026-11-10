@@ -26,6 +26,13 @@ public class EventGuidanceService {
                 ));
 
         // TODO: 인증 및 아동-보호자 관계 도입 후 안내 조회 권한을 검증한다.
+        if (event.getInitialConfirmation() == com.example.capstone.event.entity.InitialConfirmation.FALSE_ALARM) {
+            return new GuidanceResponse(eventId, com.example.capstone.event.guidance.entity.GuidanceStatus.WITHHELD,
+                    java.util.List.of(), "보호자가 오알림으로 확인하여 대응 안내를 생성하지 않습니다.");
+        }
+        if (event.getInitialConfirmation() != com.example.capstone.event.entity.InitialConfirmation.DISTRESS_CONFIRMED) {
+            return GuidanceResponse.pending(eventId);
+        }
         if (event.contextVersion() > 0 && (event.getCurrentSituation() == null
                 || event.getCurrentSituation().getContextVersion() != event.contextVersion()
                 || event.getCurrentSituation().getConfirmation() != com.example.capstone.event.ai.entity.EventAiRecord.Match.MATCHED)) {

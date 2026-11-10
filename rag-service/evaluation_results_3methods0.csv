@@ -1,0 +1,13 @@
+﻿case_id,query,method,target_ranks,best_target_rank,hit_at_3,target_recall_at_3,seconds,top3_ids
+transition,아이가 놀이를 끝내고 다른 활동으로 넘어가려고 하면 울어요.,bge_m3,"{""WHO_CST_KO_039"": 17}",17,0,0.0,1.047,"[""WHO_CST_KO_010"", ""WHO_CST_KO_013"", ""WHO_CST_KO_014""]"
+transition,아이가 놀이를 끝내고 다른 활동으로 넘어가려고 하면 울어요.,bge_top20_rerank,"{""WHO_CST_KO_039"": 3}",3,1,1.0,25.924,"[""WHO_CST_KO_010"", ""WHO_CST_KO_002"", ""WHO_CST_KO_039""]"
+transition,아이가 놀이를 끝내고 다른 활동으로 넘어가려고 하면 울어요.,rerank_all,"{""WHO_CST_KO_039"": 3}",3,1,1.0,40.427,"[""WHO_CST_KO_010"", ""WHO_CST_KO_002"", ""WHO_CST_KO_039""]"
+communication,아이가 말로 원하는 것을 표현하기 어려워해요.,bge_m3,"{""WHO_CST_KO_020"": 12, ""WHO_CST_KO_027"": 7}",7,0,0.0,0.159,"[""WHO_CST_KO_019"", ""WHO_CST_KO_015"", ""WHO_CST_KO_024""]"
+communication,아이가 말로 원하는 것을 표현하기 어려워해요.,bge_top20_rerank,"{""WHO_CST_KO_020"": 8, ""WHO_CST_KO_027"": 10}",8,0,0.0,19.942,"[""WHO_CST_KO_015"", ""WHO_CST_KO_019"", ""WHO_CST_KO_023""]"
+communication,아이가 말로 원하는 것을 표현하기 어려워해요.,rerank_all,"{""WHO_CST_KO_020"": 8, ""WHO_CST_KO_027"": 10}",8,0,0.0,36.96,"[""WHO_CST_KO_015"", ""WHO_CST_KO_019"", ""WHO_CST_KO_023""]"
+handwashing,아이에게 손 씻기를 가르치는데 한꺼번에 하기는 어려워해요.,bge_m3,"{""WHO_CST_KO_031"": 1}",1,1,1.0,0.207,"[""WHO_CST_KO_031"", ""WHO_CST_KO_030"", ""WHO_CST_KO_048""]"
+handwashing,아이에게 손 씻기를 가르치는데 한꺼번에 하기는 어려워해요.,bge_top20_rerank,"{""WHO_CST_KO_031"": 1}",1,1,1.0,20.673,"[""WHO_CST_KO_031"", ""WHO_CST_KO_048"", ""WHO_CST_KO_030""]"
+handwashing,아이에게 손 씻기를 가르치는데 한꺼번에 하기는 어려워해요.,rerank_all,"{""WHO_CST_KO_031"": 1}",1,1,1.0,40.482,"[""WHO_CST_KO_031"", ""WHO_CST_KO_048"", ""WHO_CST_KO_030""]"
+caregiver,아이를 돌보느라 제가 너무 지치고 잠도 부족해요.,bge_m3,"{""WHO_CST_KO_049"": 1}",1,1,1.0,0.183,"[""WHO_CST_KO_049"", ""WHO_CST_KO_005"", ""WHO_CST_KO_048""]"
+caregiver,아이를 돌보느라 제가 너무 지치고 잠도 부족해요.,bge_top20_rerank,"{""WHO_CST_KO_049"": 1}",1,1,1.0,18.497,"[""WHO_CST_KO_049"", ""WHO_CST_KO_014"", ""WHO_CST_KO_005""]"
+caregiver,아이를 돌보느라 제가 너무 지치고 잠도 부족해요.,rerank_all,"{""WHO_CST_KO_049"": 1}",1,1,1.0,33.718,"[""WHO_CST_KO_049"", ""WHO_CST_KO_014"", ""WHO_CST_KO_002""]"

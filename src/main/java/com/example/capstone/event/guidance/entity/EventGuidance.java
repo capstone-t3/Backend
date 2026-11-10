@@ -63,6 +63,7 @@ public class EventGuidance {
     }
 
     private static EventGuidance forEvent(ObservationEvent event) {
+        event.requireDistressConfirmation();
         EventGuidance guidance = new EventGuidance();
         guidance.event = Objects.requireNonNull(event);
         guidance.summarySnapshot = event.getSummary();

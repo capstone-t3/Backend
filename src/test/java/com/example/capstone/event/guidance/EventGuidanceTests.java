@@ -57,6 +57,7 @@ class EventGuidanceTests {
         ObservationSession session = ObservationSession.start(child);
         entityManager.persist(session);
         ObservationEvent event = ObservationEvent.detect(session, Instant.parse("2026-11-03T06:00:00Z"));
+        event.confirmInitially(com.example.capstone.event.entity.InitialConfirmation.DISTRESS_CONFIRMED);
         entityManager.persist(event);
         return event;
     }

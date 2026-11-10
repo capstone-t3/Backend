@@ -83,7 +83,8 @@ LLM만 실패하고 전사가 저장돼 있으면 STT를 다시 호출하지 않
 ## 보호자 상황 일치 확인과 보완
 
 기존 최초 확인 POST /events/{eventId}/confirmation은 그대로다.
-DISTRESS_CONFIRMED/FALSE_ALARM은 스트레스 의심 변화에 대한 최초 보호자 관찰이며 추정 상황의 일치와 다르다.
+DISTRESS_CONFIRMED/FALSE_ALARM/UNCERTAIN은 스트레스 의심 변화에 대한 최초 보호자 관찰이며 추정 상황의 일치와 다르다.
+최신 [최초 확인 정책](initial-confirmation-policy.md)에 따라 DISTRESS_CONFIRMED일 때만 상황 분석을 진행한다.
 
 새 상황 확인 API: `POST /events/{eventId}/context/confirmation`
 

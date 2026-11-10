@@ -32,9 +32,13 @@ public class EventAiStore {
     @Transactional(readOnly = true)
     public Long checkEvent(Long id) { return event(id, false).getSession().getId(); }
 
+    @Transactional(readOnly = true)
+    public void checkSituationAccess(Long id) { event(id, false).requireDistressConfirmation(); }
+
     @Transactional
     public Job begin(Long eventId, AiInputKind kind, String text, String filename, Long offset) {
         ObservationEvent event = event(eventId, true);
+        if (!kind.isFeedback()) event.requireDistressConfirmation();
         // TODO: 인증/보호자 관계 도입 후 외부 처리 전에 접근 권한을 검증한다.
         if (kind.isFeedback() && feedbacks.existsByEvent_Id(eventId)) throw conflict("이미 피드백이 저장된 사건입니다.");
         if (event.getLatestAiAttempt() != null && event.getLatestAiAttempt().getStatus() == EventAiRecord.Status.PROCESSING)
@@ -62,6 +66,7 @@ public class EventAiStore {
     @Transactional
     public Job retryIncident(Long eventId) {
         ObservationEvent event = event(eventId, true);
+        event.requireDistressConfirmation();
         if (event.getLatestAiAttempt() != null && event.getLatestAiAttempt().getStatus() == EventAiRecord.Status.PROCESSING)
             throw conflict("이미 처리가 진행 중입니다.");
         EventAiRecord previous = event.getIncidentInput();
@@ -86,6 +91,7 @@ public class EventAiStore {
     @Transactional
     public void confirm(Long eventId, Long situationId, boolean matches) {
         ObservationEvent event = event(eventId, true);
+        event.requireDistressConfirmation();
         EventAiRecord situation = event.getCurrentSituation();
         if (situation == null || !situation.getId().equals(situationId)
                 || !Objects.equals(situation.getContextVersion(), event.contextVersion()))

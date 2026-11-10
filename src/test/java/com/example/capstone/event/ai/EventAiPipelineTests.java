@@ -81,10 +81,37 @@ class EventAiPipelineTests {
         ObservationSession session = ObservationSession.start(child);
         entityManager.persist(session);
         ObservationEvent event = ObservationEvent.detect(session, Instant.now());
+        event.confirmInitially(com.example.capstone.event.entity.InitialConfirmation.DISTRESS_CONFIRMED);
         entityManager.persist(event);
         return event;
     }
     private MockMultipartFile audio() { return new MockMultipartFile("file", "../../watch.wav", "audio/wav", new byte[] {1, 2, 3}); }
+    @Test
+    void initialDecisionGatesAnalysisRetryConfirmationAndGuidanceWithoutAiCalls() throws Exception {
+        for (var choice : new com.example.capstone.event.entity.InitialConfirmation[] {
+                null, com.example.capstone.event.entity.InitialConfirmation.UNCERTAIN,
+                com.example.capstone.event.entity.InitialConfirmation.FALSE_ALARM}) {
+            ObservationEvent event = event();
+            org.springframework.test.util.ReflectionTestUtils.setField(event, "initialConfirmation", choice);
+            Long id = event.getId();
+            mvc.perform(multipart("/events/{id}/audio", id).file(audio()).param("clipStartOffsetMs", "0"))
+                    .andExpect(status().isConflict());
+            mvc.perform(patch("/events/{id}/context", id).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"guardianContext\":\"상황 설명\"}")).andExpect(status().isConflict());
+            mvc.perform(multipart("/events/{id}/context", id).file(audio()).with(request -> { request.setMethod("PATCH"); return request; }))
+                    .andExpect(status().isConflict());
+            mvc.perform(post("/events/{id}/audio/retry", id)).andExpect(status().isConflict());
+            mvc.perform(post("/events/{id}/context/confirmation", id).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"situationId\":1,\"matches\":true}")).andExpect(status().isConflict());
+            mvc.perform(get("/events/{id}/guidance", id)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value(choice == com.example.capstone.event.entity.InitialConfirmation.FALSE_ALARM ? "WITHHELD" : "PENDING"))
+                    .andExpect(jsonPath("$.candidates").isEmpty());
+            assertThrows(ResponseStatusException.class, () -> EventGuidance.withheld(event, "테스트"));
+            assertNull(event.getLatestAiAttempt());
+        }
+        verifyNoInteractions(client);
+    }
+
     private void upload(Long id) throws Exception {
         mvc.perform(multipart("/events/{id}/audio", id).file(audio()).param("clipStartOffsetMs", "30000"))
                 .andExpect(status().isCreated());

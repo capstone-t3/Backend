@@ -18,7 +18,7 @@ public class SituationService {
     public com.example.capstone.event.dto.response.EventDetailResponse getEvent(Long id) { return store.getEvent(id); }
 
     public void uploadIncident(Long eventId, MultipartFile file, long offset) {
-        store.checkEvent(eventId);
+        store.checkSituationAccess(eventId);
         try (var staged = temporaryAudio.store(file)) {
             String filename = incidentAudio.save(staged.path());
             EventAiStore.Job job;
@@ -36,7 +36,7 @@ public class SituationService {
         process(job, job.incidentTranscript() == null ? incidentAudio.resolve(job.filename()) : null);
     }
     public void supplementAudio(Long eventId, MultipartFile file) {
-        store.checkEvent(eventId);
+        store.checkSituationAccess(eventId);
         try (var audio = temporaryAudio.store(file)) {
             process(store.begin(eventId, AiInputKind.GUARDIAN_AUDIO, null, null, null), audio.path());
         }

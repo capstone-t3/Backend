@@ -79,9 +79,16 @@ public class ObservationEvent {
     }
 
     public void confirmInitially(InitialConfirmation confirmation) {
-        if (initialConfirmation == null) {
+        if (initialConfirmation == null || initialConfirmation == InitialConfirmation.UNCERTAIN && confirmation != initialConfirmation) {
             initialConfirmation = confirmation;
             initiallyConfirmedAt = Instant.now();
+        }
+    }
+
+    public void requireDistressConfirmation() {
+        if (initialConfirmation != InitialConfirmation.DISTRESS_CONFIRMED) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "보호자의 스트레스 상황 확인 후 분석할 수 있습니다.");
         }
     }
 
