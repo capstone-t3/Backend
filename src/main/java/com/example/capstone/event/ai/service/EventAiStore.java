@@ -66,6 +66,26 @@ public class EventAiStore {
     public Job getJob(Long recordId) { return job(records.findById(recordId).orElseThrow()); }
 
     @Transactional
+    public void environmentalAudio(Long recordId, JsonNode result) {
+        EventAiRecord record = active(recordId);
+        if (record.getKind() != AiInputKind.INCIDENT_AUDIO) throw conflict("사건 당시 녹음에만 환경음을 저장할 수 있습니다.");
+        EnvironmentalAudioValidation.validate(result, record.getEvent().getSession().getId(), record.getClipStartOffsetMs(), null);
+        record.recordEnvironment(result);
+    }
+
+    @Transactional
+    public Job prepareSituation(Long recordId) {
+        EventAiRecord record = active(recordId);
+        Job input = job(record);
+        var snapshot = JSON.createObjectNode();
+        snapshot.set("incidentTranscript", input.incidentTranscript() == null ? JSON.nullNode() : input.incidentTranscript());
+        snapshot.put("guardianContext", input.guardianContext());
+        snapshot.set("environmentalAudio", input.environmentalAudio() == null ? JSON.nullNode() : input.environmentalAudio());
+        record.recordSituationInput(snapshot);
+        return input;
+    }
+
+    @Transactional
     public Job retryIncident(Long eventId) {
         ObservationEvent event = event(eventId, true);
         event.requireDistressConfirmation();
@@ -78,6 +98,30 @@ public class EventAiStore {
         EventAiRecord record = records.save(EventAiRecord.start(event, AiInputKind.INCIDENT_AUDIO, null,
                 previous.getStoredFilename(), previous.getClipStartOffsetMs(), event.contextVersion() + 1));
         if (previous.getTranscriptionJson() != null) record.transcribed(JSON.readTree(previous.getTranscriptionJson()));
+        if (previous.getEnvironmentalAudioJson() != null) {
+            JsonNode environmental = JSON.readTree(previous.getEnvironmentalAudioJson());
+            if (!"FAILED".equals(environmental.path("status").asString())) record.recordEnvironment(environmental);
+        }
+        if (record.getEnvironmentalAudioJson() == null) record.awaitEnvironment();
+        event.startAiAttempt(record);
+        return job(record);
+    }
+
+    @Transactional
+    public Job retryEnvironment(Long eventId) {
+        ObservationEvent event = event(eventId, true);
+        event.requireDistressConfirmation();
+        checkGuidanceIdle(eventId);
+        if (event.getLatestAiAttempt() != null && event.getLatestAiAttempt().getStatus() == EventAiRecord.Status.PROCESSING)
+            throw conflict("이미 처리가 진행 중입니다.");
+        EventAiRecord previous = event.getIncidentInput();
+        if (previous == null || previous.getStoredFilename() == null) throw conflict("사건 녹음이 필요합니다.");
+        if (previous.getEnvironmentalAudioJson() != null && !"FAILED".equals(JSON.readTree(previous.getEnvironmentalAudioJson()).path("status").asString()))
+            throw conflict("환경음 분석은 누락되거나 실패한 경우에만 재시도할 수 있습니다.");
+        EventAiRecord record = records.save(EventAiRecord.start(event, AiInputKind.INCIDENT_AUDIO, null,
+                previous.getStoredFilename(), previous.getClipStartOffsetMs(), event.contextVersion() + 1));
+        if (previous.getTranscriptionJson() != null) record.transcribed(JSON.readTree(previous.getTranscriptionJson()));
+        record.awaitEnvironment();
         event.startAiAttempt(record);
         return job(record);
     }
@@ -86,7 +130,7 @@ public class EventAiStore {
     public void completeSituation(Long recordId, JsonNode result) {
         EventAiRecord record = active(recordId);
         Job job = job(record);
-        AiValidation.situation(result, job.incidentTranscript(), job.guardianContext());
+        AiValidation.situation(result, job.incidentTranscript(), job.guardianContext(), job.environmentalAudio());
         record.completeSituation(result);
         record.getEvent().applySituation(record);
     }
@@ -127,8 +171,9 @@ public class EventAiStore {
         ObservationEvent event = record.getEvent();
         EventAiRecord incident = event.getIncidentInput();
         JsonNode transcript = incident == null || incident.getTranscriptionJson() == null ? null : JSON.readTree(incident.getTranscriptionJson());
+        JsonNode environmental = incident == null || incident.getEnvironmentalAudioJson() == null ? null : JSON.readTree(incident.getEnvironmentalAudioJson());
         return new Job(record.getId(), event.getId(), event.getSession().getId(), record.getKind(),
-                record.getStoredFilename(), record.getClipStartOffsetMs(), transcript, event.getGuardianContext());
+                record.getStoredFilename(), record.getClipStartOffsetMs(), transcript, event.getGuardianContext(), environmental);
     }
 
     private ObservationEvent event(Long id, boolean lock) {
@@ -142,5 +187,5 @@ public class EventAiStore {
             throw conflict("안내 생성 중에는 상황을 변경할 수 없습니다.");
     }
     public record Job(Long id, Long eventId, Long sessionId, AiInputKind kind, String filename,
-                      Long offset, JsonNode incidentTranscript, String guardianContext) { }
+                      Long offset, JsonNode incidentTranscript, String guardianContext, JsonNode environmentalAudio) { }
 }

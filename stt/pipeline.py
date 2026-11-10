@@ -13,7 +13,7 @@ def run_operation(client, mode, data, audio, model):
     if mode == "TRANSCRIBE":
         return transcribe(client, audio, session_id=data.get("sessionId"), offset_ms=data.get("clipStartOffsetMs", 0))
     if mode == "SITUATION":
-        return infer_situation(client, data.get("incidentTranscript"), data.get("guardianContext"), model)
+        return infer_situation(client, data.get("incidentTranscript"), data.get("guardianContext"), model, data.get("environmentalAudio"))
     if mode == "FEEDBACK":
         result = extract_feedback(client, data["text"], model)
         return {"inputType": data["inputType"], **result}

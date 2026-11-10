@@ -38,8 +38,9 @@ public class GuidanceGenerationStore {
         if (event.getIncidentInput() != null && event.getIncidentInput().getTranscriptionJson() != null)
             result.set("incidentTranscript", JSON.readTree(event.getIncidentInput().getTranscriptionJson()));
         else result.putNull("incidentTranscript");
-        // YAMNet is not connected. Do not fabricate environmental observations.
-        result.putNull("environmentalAudio");
+        if (event.getIncidentInput() != null && event.getIncidentInput().getEnvironmentalAudioJson() != null)
+            result.set("environmentalAudio", JSON.readTree(event.getIncidentInput().getEnvironmentalAudioJson()));
+        else result.putNull("environmentalAudio");
         var experts = result.putArray("expertInstructions");
         var methods = event.getSession().getChild().getSupportMethods();
         for (int index = 0; index < methods.size(); index++) {

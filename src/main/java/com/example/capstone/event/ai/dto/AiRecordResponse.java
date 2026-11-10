@@ -27,6 +27,8 @@ public class AiRecordResponse {
     private final EventAiRecord.Match confirmation;
     private final Instant confirmedAt;
     private final boolean current;
+    private final JsonNode environmentalAudio;
+    private final JsonNode situationInput;
 
     public static AiRecordResponse from(EventAiRecord record, long contextVersion) {
         if (record == null) return null;
@@ -36,6 +38,8 @@ public class AiRecordResponse {
                 record.getTranscriptionJson() == null ? null : mapper.readTree(record.getTranscriptionJson()),
                 record.getTitle(), record.getDetail(), record.getResultJson() == null ? null : mapper.readTree(record.getResultJson()),
                 record.getInsufficientInformation(), record.getInsufficiencyReason(), record.getConfirmation(), record.getConfirmedAt(),
-                record.getContextVersion() != null && record.getContextVersion() == contextVersion);
+                record.getContextVersion() != null && record.getContextVersion() == contextVersion,
+                record.getEnvironmentalAudioJson() == null ? null : mapper.readTree(record.getEnvironmentalAudioJson()),
+                record.getSituationInputJson() == null ? null : mapper.readTree(record.getSituationInputJson()));
     }
 }

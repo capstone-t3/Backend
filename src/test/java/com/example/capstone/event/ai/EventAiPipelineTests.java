@@ -62,6 +62,7 @@ class EventAiPipelineTests {
     @BeforeEach
     void setUp() {
         reset(client);
+        AiTestSupport.environmentalSituationBridge(client);
         when(client.transcribe(anyLong(), nullable(Long.class), any(), anyLong())).thenAnswer(call ->
                 AiTestSupport.transcription(call.getArgument(1), call.getArgument(3), call.getArgument(1) == null ? "장난감이 고장났어요" : "더 할래"));
         when(client.inferSituation(anyLong(), nullable(JsonNode.class), nullable(String.class))).thenAnswer(call -> {

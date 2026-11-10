@@ -14,6 +14,7 @@ public class SituationService {
     private final EventAiClient client;
     private final FeedbackAudioFiles temporaryAudio;
     private final IncidentAudioStorage incidentAudio;
+    private final EnvironmentalAudioAnalyzer environment;
 
     public com.example.capstone.event.dto.response.EventDetailResponse getEvent(Long id) { return store.getEvent(id); }
 
@@ -35,6 +36,9 @@ public class SituationService {
         EventAiStore.Job job = store.retryIncident(eventId);
         process(job, job.incidentTranscript() == null ? incidentAudio.resolve(job.filename()) : null);
     }
+    public void retryEnvironment(Long eventId) {
+        process(store.retryEnvironment(eventId), null);
+    }
     public void supplementAudio(Long eventId, MultipartFile file) {
         store.checkSituationAccess(eventId);
         try (var audio = temporaryAudio.store(file)) {
@@ -45,6 +49,22 @@ public class SituationService {
 
     private void process(EventAiStore.Job job, Path audio) {
         try {
+            if (job.kind() == AiInputKind.INCIDENT_AUDIO) {
+                Path original = incidentAudio.resolve(job.filename());
+                if (job.environmentalAudio() == null) {
+                    tools.jackson.databind.JsonNode environmental;
+                    try {
+                        environmental = environment.analyze(job.eventId(), job.sessionId(), original, job.offset());
+                        EnvironmentalAudioValidation.validate(environmental, job.sessionId(), job.offset(), EnvironmentalAudioValidation.sha256(original));
+                    } catch (RuntimeException exception) {
+                        String code = exception instanceof ResponseStatusException status ? "HTTP_" + status.getStatusCode().value() : "ANALYSIS_FAILED";
+                        environmental = EnvironmentalAudioValidation.failed(code);
+                    }
+                    store.environmentalAudio(job.id(), environmental);
+                }
+                // Exactly the same stored source file is used by YAMNet and whisper-1.
+                audio = job.incidentTranscript() == null ? original : null;
+            }
             if (audio != null) {
                 boolean incident = job.kind() == AiInputKind.INCIDENT_AUDIO;
                 var transcription = client.transcribe(job.eventId(), incident ? job.sessionId() : null, audio, incident ? job.offset() : 0);
@@ -52,8 +72,8 @@ public class SituationService {
                 if (!incident && (transcription.path("text").asString().isBlank() || transcription.path("text").asString().length() > 5000))
                     throw new ResponseStatusException(org.springframework.http.HttpStatus.valueOf(422), "유효한 보호자 설명을 확인하지 못했습니다.");
             }
-            EventAiStore.Job input = store.getJob(job.id());
-            store.completeSituation(job.id(), client.inferSituation(job.eventId(), input.incidentTranscript(), input.guardianContext()));
+            EventAiStore.Job input = store.prepareSituation(job.id());
+            store.completeSituation(job.id(), client.inferSituation(job.eventId(), input.incidentTranscript(), input.guardianContext(), input.environmentalAudio()));
         } catch (RuntimeException exception) {
             store.fail(job.id(), exception instanceof ResponseStatusException status ? "HTTP_" + status.getStatusCode().value() : "PROCESSING_FAILED");
             throw exception;
