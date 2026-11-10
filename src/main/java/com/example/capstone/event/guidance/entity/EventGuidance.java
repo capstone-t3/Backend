@@ -41,6 +41,34 @@ public class EventGuidance {
     @Column(columnDefinition = "TEXT")
     private String guardianContextSnapshot;
 
+    private Long situationIdSnapshot;
+    private Long contextVersionSnapshot;
+    @Column(columnDefinition = "LONGTEXT") private String profileSnapshot;
+    @Column(columnDefinition = "TEXT") private String situationSummary;
+    @Column(columnDefinition = "TEXT") private String questionsJson;
+    private java.time.Instant generatedAt;
+
+    public void replaceWith(EventGuidance replacement) {
+        status = replacement.status;
+        withheldReason = replacement.withheldReason;
+        summarySnapshot = replacement.summarySnapshot;
+        guardianContextSnapshot = replacement.guardianContextSnapshot;
+        candidates.clear();
+        for (GuidanceCandidate candidate : replacement.candidates) {
+            candidate.attachReplacement(this);
+            candidates.add(candidate);
+        }
+    }
+
+    public void recordGeneration(String profile, String summary, String questions) {
+        profileSnapshot = profile;
+        situationSummary = summary;
+        questionsJson = questions;
+        situationIdSnapshot = event.getCurrentSituation().getId();
+        contextVersionSnapshot = event.contextVersion();
+        generatedAt = java.time.Instant.now();
+    }
+
     public static EventGuidance ready(ObservationEvent event, List<GuidanceCandidate> candidates) {
         if (candidates == null || candidates.isEmpty() || candidates.stream().anyMatch(candidate -> candidate == null)) {
             throw new IllegalArgumentException("READY 안내에는 대응 후보가 필요합니다.");
@@ -63,6 +91,7 @@ public class EventGuidance {
     }
 
     private static EventGuidance forEvent(ObservationEvent event) {
+        event.requireDistressConfirmation();
         EventGuidance guidance = new EventGuidance();
         guidance.event = Objects.requireNonNull(event);
         guidance.summarySnapshot = event.getSummary();
@@ -71,7 +100,9 @@ public class EventGuidance {
     }
 
     public boolean matchesContext(ObservationEvent event) {
-        return Objects.equals(summarySnapshot, event.getSummary())
+        return (contextVersionSnapshot == null || (contextVersionSnapshot == event.contextVersion()
+                && event.getCurrentSituation() != null && Objects.equals(situationIdSnapshot, event.getCurrentSituation().getId())))
+                && Objects.equals(summarySnapshot, event.getSummary())
                 && Objects.equals(guardianContextSnapshot, event.getGuardianContext());
     }
 }

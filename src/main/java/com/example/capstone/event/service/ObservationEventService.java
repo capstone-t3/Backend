@@ -34,7 +34,13 @@ public class ObservationEventService {
         ObservationEvent event = observationEventRepository.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 사건이 존재하지 않습니다."));
         // TODO: 인증/아동-보호자 관계 도입 후 최초 확인 권한을 검증한다.
-        if (event.getInitialConfirmation() != null && event.getInitialConfirmation() != request.getConfirmation()) {
+        if (event.getInitialConfirmation() != request.getConfirmation() && event.getLatestAiAttempt() != null
+                && event.getLatestAiAttempt().getStatus() == com.example.capstone.event.ai.entity.EventAiRecord.Status.PROCESSING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "분석 처리 중에는 최초 확인 결과를 변경할 수 없습니다.");
+        }
+        if (event.getInitialConfirmation() != null
+                && event.getInitialConfirmation() != com.example.capstone.event.entity.InitialConfirmation.UNCERTAIN
+                && event.getInitialConfirmation() != request.getConfirmation()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 다른 결과로 최초 확인된 사건입니다.");
         }
         event.confirmInitially(request.getConfirmation());

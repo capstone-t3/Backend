@@ -24,11 +24,17 @@ public class PythonEventAiClient implements EventAiClient {
 
     @Override
     public JsonNode inferSituation(Long eventId, JsonNode incident, String guardian) {
+        return inferSituation(eventId, incident, guardian, null);
+    }
+
+    @Override
+    public JsonNode inferSituation(Long eventId, JsonNode incident, String guardian, JsonNode environmental) {
         var input = mapper.createObjectNode();
         input.set("incidentTranscript", incident == null ? mapper.nullNode() : incident);
         input.put("guardianContext", guardian);
+        input.set("environmentalAudio", environmental == null ? mapper.nullNode() : environmental);
         JsonNode result = runner.run(eventId, "SITUATION", input, null);
-        AiValidation.situation(result, incident, guardian);
+        AiValidation.situation(result, incident, guardian, environmental);
         return result;
     }
 }

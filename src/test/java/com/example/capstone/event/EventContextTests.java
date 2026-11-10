@@ -49,6 +49,7 @@ class EventContextTests {
         entityManager.persist(session);
         ObservationEvent event = ObservationEvent.detect(session, Instant.parse("2026-11-03T06:00:00Z"));
         ReflectionTestUtils.setField(event, "status", EventStatus.AWAITING_CONFIRMATION);
+        event.confirmInitially(com.example.capstone.event.entity.InitialConfirmation.DISTRESS_CONFIRMED);
         entityManager.persist(event);
         return event;
     }

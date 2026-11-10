@@ -51,3 +51,5 @@ venv/
 *.pickle
 WESAD/
 /data/event-audio/
+/audio-analysis/.cache/
+/audio-analysis/outputs/

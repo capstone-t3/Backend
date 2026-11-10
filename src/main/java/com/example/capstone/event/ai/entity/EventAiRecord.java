@@ -38,6 +38,10 @@ public class EventAiRecord {
     @Column(columnDefinition = "LONGTEXT")
     private String transcriptionJson;
     @Column(columnDefinition = "LONGTEXT")
+    private String environmentalAudioJson;
+    @Column(columnDefinition = "LONGTEXT")
+    private String situationInputJson;
+    @Column(columnDefinition = "LONGTEXT")
     private String resultJson;
     @Column(length = 200)
     private String title;
@@ -66,7 +70,7 @@ public class EventAiRecord {
         record.contextVersion = version;
         record.previousEventStatus = event.getStatus();
         record.status = Status.PROCESSING;
-        record.stage = kind == AiInputKind.GUARDIAN_TEXT ? "SITUATION" : kind == AiInputKind.FEEDBACK_TEXT ? "FEEDBACK" : "STT";
+        record.stage = kind == AiInputKind.INCIDENT_AUDIO ? "ENVIRONMENT" : kind == AiInputKind.GUARDIAN_TEXT ? "SITUATION" : kind == AiInputKind.FEEDBACK_TEXT ? "FEEDBACK" : "STT";
         record.createdAt = Instant.now();
         return record;
     }
@@ -76,6 +80,13 @@ public class EventAiRecord {
         transcriptionJson = result.toString();
         stage = kind.isFeedback() ? "FEEDBACK" : "SITUATION";
     }
+
+    public void recordEnvironment(JsonNode result) {
+        environmentalAudioJson = result.toString();
+        stage = transcriptionJson == null ? "STT" : "SITUATION";
+    }
+    public void recordSituationInput(JsonNode input) { situationInputJson = input.toString(); }
+    public void awaitEnvironment() { stage = "ENVIRONMENT"; }
 
     public void completeSituation(JsonNode result) {
         resultJson = result.toString();

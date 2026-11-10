@@ -79,9 +79,16 @@ public class ObservationEvent {
     }
 
     public void confirmInitially(InitialConfirmation confirmation) {
-        if (initialConfirmation == null) {
+        if (initialConfirmation == null || initialConfirmation == InitialConfirmation.UNCERTAIN && confirmation != initialConfirmation) {
             initialConfirmation = confirmation;
             initiallyConfirmedAt = Instant.now();
+        }
+    }
+
+    public void requireDistressConfirmation() {
+        if (initialConfirmation != InitialConfirmation.DISTRESS_CONFIRMED) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "보호자의 스트레스 상황 확인 후 분석할 수 있습니다.");
         }
     }
 
@@ -106,6 +113,12 @@ public class ObservationEvent {
 
     public void finishSituationConfirmation(boolean matches) {
         status = matches ? EventStatus.CONTEXT_CONFIRMED : EventStatus.AWAITING_CONFIRMATION;
+    }
+
+    public void startGuidance() { status = EventStatus.GENERATING_GUIDANCE; }
+    public void finishGuidance(boolean ready) { status = ready ? EventStatus.GUIDANCE_READY : EventStatus.GUIDANCE_WITHHELD; }
+    public void failGuidance(EventStatus previous) {
+        if (status == EventStatus.GENERATING_GUIDANCE) status = previous;
     }
 
     public void restoreAiFailure(EventAiRecord record) {

@@ -10,7 +10,7 @@
 | 사건 녹음 | 기존 whisper-1 CLI만 있고 서버 업로드 연결 없음 | 업로드·파일 저장·전사·세션 기준 시간·상황 추정·상세 조회 연결 |
 | 보호자 설명 | 텍스트 저장만 가능 | 음성/텍스트 저장과 공통 STT·LLM 재분석, 원문 및 이전 추정 보존 |
 | 상황 일치 확인 | 최초 스트레스 확인만 존재 | 별도의 상황 버전 일치 확인 API 추가 |
-| RAG·대응 생성 | 안내·후보·출처 모델과 저장 결과 조회만 존재 | 검색기/생성기는 미구현으로 유지. LLM 자체 지식이나 임의 URL로 대체하지 않음 |
+| RAG·대응 생성 | 안내·후보·출처 모델과 저장 결과 조회만 존재 | 후속 [RAG 안내 생성 API](guidance-generation-api.md)에서 프로필·기존 지침·WHO 검색·구조화 생성·검증·저장을 연결 |
 | 대응 후 피드백 | 별도 STT·LLM 코드, 여러 이력 허용 | 공통 구성 요소 재사용. 사건당 한 건, 중복은 AI 호출 전 409 |
 
 ## 공통 STT·LLM 구성
@@ -25,6 +25,9 @@
 - 한 사건의 처리 작업은 행 잠금으로 예약한다. 진행 중인 작업이 있으면 추가 요청은 409다.
 
 ## 사건 녹음 → 상황 추정
+
+후속 [YAMNet 환경음 분석](environmental-audio-api.md)을 연결했다. 같은 원본의 환경음 분석 결과를 먼저 저장하고
+기존 STT·상황 분석을 수행한다. 환경음 실패는 별도로 기록하며 STT를 중단하지 않는다.
 
 `POST /events/{eventId}/audio`, multipart/form-data:
 
@@ -70,7 +73,7 @@ transcription은 원본 STT 구조를 유지한다. 예시:
 }
 ```
 
-제목/상세/근거 발화/정보 부족 여부만 구조화한다. 대응 후보, 진단, 원인/감정/화자 역할을 근거 없이 확정하도록 요구하지 않는다.
+제목/상세/근거 발화·환경음 후보/정보 부족 여부만 구조화한다. 대응 후보, 진단, 원인/감정/화자 역할을 근거 없이 확정하도록 요구하지 않는다.
 인용 구절은 해당 원문과 대조해 검증하며, 정보가 충분하다고 반환하려면 근거가 있어야 한다.
 스키마·인용 검증은 의미 정확도나 STT의 사실성을 보장하지 않으므로 실제 평가가 별도로 필요하다.
 정상 전사이지만 발화가 없으면 정보 부족 상황을 반환할 수 있다. API 장애/거부는 정보 부족으로 바꾸지 않는다.
@@ -83,7 +86,8 @@ LLM만 실패하고 전사가 저장돼 있으면 STT를 다시 호출하지 않
 ## 보호자 상황 일치 확인과 보완
 
 기존 최초 확인 POST /events/{eventId}/confirmation은 그대로다.
-DISTRESS_CONFIRMED/FALSE_ALARM은 스트레스 의심 변화에 대한 최초 보호자 관찰이며 추정 상황의 일치와 다르다.
+DISTRESS_CONFIRMED/FALSE_ALARM/UNCERTAIN은 스트레스 의심 변화에 대한 최초 보호자 관찰이며 추정 상황의 일치와 다르다.
+최신 [최초 확인 정책](initial-confirmation-policy.md)에 따라 DISTRESS_CONFIRMED일 때만 상황 분석을 진행한다.
 
 새 상황 확인 API: `POST /events/{eventId}/context/confirmation`
 
@@ -130,7 +134,7 @@ feedback의 UNKNOWN은 정상적으로 추출한 판단 불가 결과이며 처�
 새 상황 처리가 시작되면 이전 요약을 현재 요약으로 표시하지 않도록 summary를 비운다.
 이전 추정 자체는 원문·결과 레코드에 남는다. GET은 STT/LLM을 호출하거나 결과를 새로 저장하지 않는다.
 현재 상황이 미확인/수정 중이면 GET /events/{eventId}/guidance는 PENDING이다.
-RAG 생성기가 없으므로 상황 확인만으로 READY 안내를 만들지 않는다. 이후 별도의 검색·검증·생성 단계를 연결해야 한다.
+상황 확인만으로 READY 안내를 만들지 않는다. 후속 POST /events/{eventId}/guidance가 검색·검증·생성·저장을 수행한다.
 
 프로세스가 강제 종료돼 PROCESSING 예약만 남은 작업의 자동 복구는 미구현이다.
 실제 유료 호출 완료 여부를 확인하지 않고 자동 재실행하지 않는다. DB와 원본 파일을 함께 보존해야 한다.
@@ -160,7 +164,8 @@ Python 환경에 stt/requirements.txt를 설치하고 서버를 해당 환경변
 기존 FEEDBACK_PYTHON은 Python 경로의 하위 호환 값이다. FEEDBACK_MODEL 대신 OPENAI_LLM_MODEL을 사용한다.
 
 공식 문서에서 [gpt-5.6-luna](https://developers.openai.com/api/docs/models/gpt-5.6-luna)의 Responses/Structured Outputs 지원을 확인했다.
-STT는 whisper-1을 유지한다. [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) 형식을 사용하며 RAG 도구는 호출하지 않는다.
+STT는 whisper-1을 유지한다. [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) 형식을 사용한다.
+상황/피드백 단계는 RAG를 호출하지 않으며, 대응 생성 단계의 검색 연결은 별도 안내 생성 API에서 수행한다.
 
 계정 모델 조회 명령:
 

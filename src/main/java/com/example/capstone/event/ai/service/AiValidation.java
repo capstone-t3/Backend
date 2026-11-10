@@ -27,6 +27,10 @@ public final class AiValidation {
     }
 
     public static void situation(JsonNode result, JsonNode incident, String guardian) {
+        situation(result, incident, guardian, null);
+    }
+
+    public static void situation(JsonNode result, JsonNode incident, String guardian, JsonNode environmental) {
         check(result != null && result.isObject());
         text(result, "title", 200, false);
         text(result, "detail", 5000, false);
@@ -34,9 +38,17 @@ public final class AiValidation {
         check(result.path("insufficientInformation").isBoolean() && result.path("evidence").isArray());
         if (result.path("insufficientInformation").asBoolean()) text(result, "insufficiencyReason", 5000, false);
         else check(result.path("insufficiencyReason").isNull() && !result.path("evidence").isEmpty());
+        if ((incident == null || incident.path("text").asString().isBlank()) && (guardian == null || guardian.isBlank()))
+            check(result.path("insufficientInformation").asBoolean());
         for (JsonNode evidence : result.path("evidence")) {
             text(evidence, "quote", 50000, false);
             String source = evidence.path("source").asString();
+            if (source.equals("ENVIRONMENTAL_AUDIO")) {
+                check(environmental != null && "ANALYZED".equals(environmental.path("status").asString()));
+                check(environmental.path("candidates").valueStream().anyMatch(candidate ->
+                        candidate.path("className").asString().equals(evidence.path("quote").asString())));
+                continue;
+            }
             String raw = source.equals("INCIDENT_TRANSCRIPT") ? incident == null ? "" : incident.path("text").asString()
                     : source.equals("GUARDIAN_DESCRIPTION") ? guardian == null ? "" : guardian : "";
             check(raw.contains(evidence.path("quote").asString()));

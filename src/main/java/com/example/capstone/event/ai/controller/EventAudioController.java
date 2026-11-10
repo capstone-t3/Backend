@@ -40,4 +40,18 @@ public class EventAudioController {
         situations.retryIncident(eventId);
         return ResponseEntity.ok(events.getEvent(eventId));
     }
+
+    @GetMapping("/environment")
+    public tools.jackson.databind.JsonNode environment(@PathVariable("eventId") Long eventId) {
+        var incident = events.getEvent(eventId).getIncidentAudio();
+        if (incident == null || incident.getEnvironmentalAudio() == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "저장된 환경음 분석이 없습니다.");
+        return incident.getEnvironmentalAudio();
+    }
+
+    @PostMapping("/environment/retry")
+    public ResponseEntity<EventDetailResponse> retryEnvironment(@PathVariable("eventId") Long eventId) {
+        situations.retryEnvironment(eventId);
+        return ResponseEntity.ok(events.getEvent(eventId));
+    }
 }

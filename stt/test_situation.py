@@ -44,6 +44,28 @@ class SituationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             infer_situation(client, {"text": "더 할래"}, None, "test-model")
 
+    def test_environmental_candidates_are_passed_as_uncertain_evidence(self):
+        environment = {"status": "ANALYZED", "candidates": [{"className": "Whistling", "score": 0.8,
+                      "startOffsetMs": 30000, "endOffsetMs": 30960}], "scoreMeaning": "MODEL_ACTIVATION_NOT_PROBABILITY"}
+        client = self.client([{"source": "ENVIRONMENTAL_AUDIO", "quote": "Whistling"}])
+        result = infer_situation(client, {"text": "더 할래"}, None, "test-model", environment)
+        self.assertEqual("ENVIRONMENTAL_AUDIO", result["evidence"][0]["source"])
+        payload = json.loads(client.responses.create.call_args.kwargs["input"][0]["content"])
+        self.assertEqual(environment, payload["environmentalAudio"])
+
+    def test_failed_silence_and_unknown_sound_cannot_be_cited_as_observed_sound(self):
+        for environment in (None, {"status": "FAILED", "candidates": []}, {"status": "SILENCE", "candidates": []},
+                            {"status": "ANALYZED", "candidates": [{"className": "Speech"}]}):
+            with self.assertRaises(ValueError):
+                infer_situation(self.client([{"source": "ENVIRONMENTAL_AUDIO", "quote": "Whistling"}]),
+                                {"text": "더 할래"}, None, "test-model", environment)
+
+    def test_environment_only_requires_insufficient_information(self):
+        environment = {"status": "ANALYZED", "candidates": [{"className": "Speech"}]}
+        with self.assertRaises(ValueError):
+            infer_situation(self.client([{"source": "ENVIRONMENTAL_AUDIO", "quote": "Speech"}]),
+                            {"text": ""}, None, "test-model", environment)
+
 
 if __name__ == "__main__":
     unittest.main()

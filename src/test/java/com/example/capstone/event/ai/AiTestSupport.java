@@ -19,6 +19,7 @@ public class AiTestSupport {
     @Bean
     public EventAiClient eventAiClient() {
         EventAiClient client = mock(EventAiClient.class);
+        environmentalSituationBridge(client);
         when(client.inferSituation(anyLong(), nullable(JsonNode.class), nullable(String.class))).thenAnswer(call -> {
             JsonNode incident = call.getArgument(1);
             String guardian = call.getArgument(2);
@@ -26,6 +27,31 @@ public class AiTestSupport {
             return situation("상황 재정리", quote, guardian != null && !guardian.isBlank() ? "GUARDIAN_DESCRIPTION" : "INCIDENT_TRANSCRIPT");
         });
         return client;
+    }
+
+    public static void environmentalSituationBridge(EventAiClient client) {
+        when(client.inferSituation(anyLong(), nullable(JsonNode.class), nullable(String.class), nullable(JsonNode.class)))
+                .thenAnswer(call -> client.inferSituation(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+    }
+
+    @Bean public EnvironmentalAudioAnalyzer environmentalAudioAnalyzer() {
+        EnvironmentalAudioAnalyzer analyzer = mock(EnvironmentalAudioAnalyzer.class);
+        when(analyzer.analyze(anyLong(), anyLong(), any(), anyLong())).thenAnswer(call ->
+                environmental(call.getArgument(1), call.getArgument(3), EnvironmentalAudioValidation.sha256(call.getArgument(2))));
+        return analyzer;
+    }
+
+    public static tools.jackson.databind.node.ObjectNode environmental(Long sessionId, long offset, String hash) {
+        var result = JSON.createObjectNode().put("model", "yamnet/1").put("status", "ANALYZED").putNull("failureCode")
+                .put("inputSha256", hash).put("sessionId", sessionId.toString()).put("timebase", "SESSION_RELATIVE")
+                .put("clipStartOffsetMs", offset).put("clipEndOffsetMs", offset + 3000)
+                .put("sampleRateHz", 16000).put("windowMs", 960).put("hopMs", 480)
+                .put("scoreMeaning", "MODEL_ACTIVATION_NOT_PROBABILITY").put("scoreAggregation", "MAX_OVER_INCLUDED_FRAMES")
+                .put("candidateThreshold", 0.2).put("topKPerFrame", 3).put("maxCandidates", 100)
+                .put("silenceThresholdDbfs", -60.0).put("rmsDbfs", -20.0).put("modelExecuted", true).put("truncated", false);
+        result.putArray("candidates").addObject().put("classIndex", 35).put("className", "Whistling")
+                .put("startOffsetMs", offset).put("endOffsetMs", offset + 960).put("score", 0.8).put("frameCount", 1);
+        return result;
     }
 
     public static JsonNode situation(String title, String quote, String source) {
