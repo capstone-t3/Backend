@@ -3,12 +3,18 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from feedback import FeedbackInputError, extract_feedback, process_feedback
 
 
 class FeedbackTests(unittest.TestCase):
+    def setUp(self):
+        probe = patch("transcribe.inspect_speech", return_value={"durationMs": 3000,
+                      "speechDetected": True, "windows": [{"startMs": 0, "endMs": 3000}]})
+        probe.start()
+        self.addCleanup(probe.stop)
+
     def client(self, action, response_evidence, outcome, outcome_evidence):
         client = Mock()
         client.responses.create.return_value = SimpleNamespace(status="completed", output_text=json.dumps({
@@ -42,7 +48,8 @@ class FeedbackTests(unittest.TestCase):
 
     def test_audio_is_transcribed_before_extraction(self):
         client = self.client("조용한 방으로 이동", "방으로 옮겼더니", "EFFECTIVE", "진정됐어요")
-        client.audio.transcriptions.create.return_value = SimpleNamespace(text="방으로 옮겼더니 진정됐어요", duration=3.0, segments=[])
+        client.audio.transcriptions.create.return_value = SimpleNamespace(text="방으로 옮겼더니 진정됐어요", duration=3.0,
+            segments=[SimpleNamespace(start=0, end=3, text="방으로 옮겼더니 진정됐어요")])
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / "feedback.wav"
             audio.write_bytes(b"test recording")

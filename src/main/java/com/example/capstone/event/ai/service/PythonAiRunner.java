@@ -28,8 +28,8 @@ public class PythonAiRunner {
                           @Value("${app.ai.model:gpt-5.6-luna}") String model,
                           @Value("${app.ai.timeout-seconds:150}") long timeout, ObjectMapper mapper) {
         this.enabled = enabled;
-        this.python = python;
         this.script = Path.of(script).toAbsolutePath().normalize().toString();
+        this.python = resolvePython(python, Path.of(this.script));
         this.model = model;
         this.timeout = timeout;
         this.mapper = mapper;
@@ -87,6 +87,15 @@ public class PythonAiRunner {
 
     Process startProcess(List<String> command) throws IOException {
         return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+    }
+
+    static String resolvePython(String configured, Path script) {
+        // Explicit deployment paths win. The default uses this module's isolated venv if available.
+        if (!"python".equals(configured)) return configured;
+        String executable = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win")
+                ? "Scripts/python.exe" : "bin/python";
+        Path local = script.toAbsolutePath().getParent().resolve(".venv").resolve(executable);
+        return Files.isRegularFile(local) ? local.toString() : configured;
     }
 
     private ResponseStatusException error(int status, String reason) {
