@@ -59,6 +59,8 @@ def load_model():
         if len(rows) != 521 or any(int(row["index"]) != index for index, row in enumerate(rows)):
             raise ValueError("class map mismatch")
         return model, [row["display_name"] for row in rows]
+    except ImportError:
+        raise AnalysisError("DEPENDENCY_UNAVAILABLE") from None
     except Exception:
         raise AnalysisError("MODEL_UNAVAILABLE") from None
 

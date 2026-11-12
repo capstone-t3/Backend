@@ -18,6 +18,28 @@ public class SituationService {
 
     public com.example.capstone.event.dto.response.EventDetailResponse getEvent(Long id) { return store.getEvent(id); }
 
+    public void storeIncidentRecording(Long eventId, MultipartFile file,
+            com.example.capstone.event.ai.dto.IncidentRecordingRequest metadata) {
+        store.checkRecordingMetadata(eventId, metadata);
+        try (var staged = temporaryAudio.store(file)) {
+            String hash = EnvironmentalAudioValidation.sha256(staged.path());
+            String filename = incidentAudio.save(staged.path());
+            try {
+                if (!store.storeRecording(eventId, metadata, filename, hash).created()) incidentAudio.delete(filename);
+            } catch (RuntimeException exception) {
+                incidentAudio.delete(filename);
+                throw exception;
+            }
+        }
+    }
+
+    public boolean processQueuedRecording(Long recordId) {
+        var claimed = store.claimQueuedRecording(recordId);
+        if (claimed.isEmpty()) return false;
+        process(claimed.get(), null);
+        return true;
+    }
+
     public void uploadIncident(Long eventId, MultipartFile file, long offset) {
         store.checkSituationAccess(eventId);
         try (var staged = temporaryAudio.store(file)) {

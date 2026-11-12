@@ -29,6 +29,11 @@ public class AiRecordResponse {
     private final boolean current;
     private final JsonNode environmentalAudio;
     private final JsonNode situationInput;
+    private final Instant recordingStartedAt;
+    private final Instant recordingEndedAt;
+    private final Instant uploadedAt;
+    private final Instant processingStartedAt;
+    private final Boolean declaredWindowComplete;
 
     public static AiRecordResponse from(EventAiRecord record, long contextVersion) {
         if (record == null) return null;
@@ -40,6 +45,8 @@ public class AiRecordResponse {
                 record.getInsufficientInformation(), record.getInsufficiencyReason(), record.getConfirmation(), record.getConfirmedAt(),
                 record.getContextVersion() != null && record.getContextVersion() == contextVersion,
                 record.getEnvironmentalAudioJson() == null ? null : mapper.readTree(record.getEnvironmentalAudioJson()),
-                record.getSituationInputJson() == null ? null : mapper.readTree(record.getSituationInputJson()));
+                record.getSituationInputJson() == null ? null : mapper.readTree(record.getSituationInputJson()),
+                record.getRecordingStartedAt(), record.getRecordingEndedAt(), record.getUploadedAt(),
+                record.getProcessingStartedAt(), record.getDeclaredWindowComplete());
     }
 }

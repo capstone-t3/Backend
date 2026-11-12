@@ -6,6 +6,7 @@ import math
 import os
 import sys
 from pathlib import Path
+from speech_gate import inspect_speech, overlaps_speech
 
 
 def transcribe_clip(client, audio_path, session_id, clip_start_offset_ms):
@@ -25,6 +26,15 @@ def transcribe_recording(client, audio_path, clip_start_offset_ms=0):
     if path.stat().st_size >= 25_000_000:
         raise ValueError("audio must be smaller than 25 MB")
 
+    gate = inspect_speech(path)
+    base = {"clipStartOffsetMs": clip_start_offset_ms,
+            "clipEndOffsetMs": clip_start_offset_ms + gate["durationMs"], "language": "ko",
+            "engine": "openai-api", "model": "whisper-1", "speechDetection": gate}
+    if not gate["speechDetected"]:
+        return {**base, "status": "NO_SPEECH_DETECTED", "text": "", "segments": [],
+                "rawText": None, "rawSegments": [],
+                "quality": {"status": "NO_SPEECH_DETECTED", "whisperExecuted": False, "rejectedSegments": []}}
+
     with path.open("rb") as audio:
         info = client.audio.transcriptions.create(
             model="whisper-1", file=audio, language="ko",
@@ -36,6 +46,8 @@ def transcribe_recording(client, audio_path, clip_start_offset_ms=0):
         raise ValueError("decoded audio duration must be positive")
     duration_ms = round(duration * 1000)
     utterances = []
+    raw_segments = []
+    rejected = []
     for segment in segments:
         text = segment.text.strip()
         if not text:
@@ -46,18 +58,45 @@ def transcribe_recording(client, audio_path, clip_start_offset_ms=0):
         # Decoder timestamps can slightly exceed the clip boundary.
         start_ms = max(0, min(duration_ms, round(start * 1000)))
         end_ms = max(start_ms, min(duration_ms, round(end * 1000)))
+        metrics = {}
+        for key in ("no_speech_prob", "avg_logprob", "compression_ratio"):
+            value = getattr(segment, key, None)
+            if value is not None:
+                value = float(value)
+                if not math.isfinite(value):
+                    raise ValueError("invalid transcription quality metric")
+                metrics[key] = value
+        raw_segments.append({"startOffsetMs": clip_start_offset_ms + start_ms,
+                             "endOffsetMs": clip_start_offset_ms + end_ms, "text": text, **metrics})
+        reason = None
+        if not overlaps_speech(start_ms, end_ms, gate):
+            reason = "NO_VAD_OVERLAP"
+        elif metrics.get("no_speech_prob", 0) > 0.6 and metrics.get("avg_logprob", 0) < -1:
+            reason = "NO_SPEECH_AND_LOW_LOGPROB"
+        elif metrics.get("compression_ratio", 0) > 2.4 and metrics.get("avg_logprob", 0) < -1:
+            reason = "REPETITIVE_LOW_CONFIDENCE"
+        if reason:
+            rejected.append({"index": len(raw_segments) - 1, "reason": reason})
+            continue
         utterances.append({
             "startOffsetMs": clip_start_offset_ms + start_ms,
             "endOffsetMs": clip_start_offset_ms + end_ms,
             "text": text,
             "speaker": "UNKNOWN",
         })
+    # Never fall back to the unsegmented raw text after rejecting segments.
+    accepted_text = " ".join(item["text"] for item in utterances)
     return {
+        **base,
         "clipStartOffsetMs": clip_start_offset_ms,
         "clipEndOffsetMs": clip_start_offset_ms + duration_ms,
         "language": "ko",
-        "status": "TRANSCRIBED" if info.text.strip() else "NO_SPEECH_DETECTED",
-        "text": info.text.strip(),
+        "status": "TRANSCRIBED" if accepted_text else "NO_SPEECH_DETECTED",
+        "text": accepted_text,
+        "rawText": info.text,
+        "rawSegments": raw_segments,
+        "quality": {"status": "ACCEPTED" if accepted_text else "NO_USABLE_TRANSCRIPT",
+                    "whisperExecuted": True, "rejectedSegments": rejected},
         "segments": utterances,
         "engine": "openai-api",
         "model": "whisper-1",

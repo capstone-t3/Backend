@@ -13,6 +13,25 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class PythonAiRunnerTests {
+    @Test
+    void defaultInterpreterUsesModuleVenvAndExplicitOverrideWins() throws Exception {
+        Path module = Files.createTempDirectory("python-module-");
+        try {
+            String executable = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win")
+                    ? "Scripts/python.exe" : "bin/python";
+            Path python = module.resolve(".venv").resolve(executable);
+            Files.createDirectories(python.getParent());
+            Files.createFile(python);
+            assertEquals(python.toString(), PythonAiRunner.resolvePython("python", module.resolve("pipeline.py")));
+            assertEquals("/custom/python", PythonAiRunner.resolvePython("/custom/python", module.resolve("pipeline.py")));
+            Files.delete(python);
+            Files.delete(python.getParent());
+            Files.delete(module.resolve(".venv"));
+            assertEquals("python", PythonAiRunner.resolvePython("python", module.resolve("pipeline.py")));
+        } finally {
+            Files.delete(module);
+        }
+    }
     private final JsonMapper json = JsonMapper.builder().build();
     private PythonAiRunner client(boolean enabled) {
         return spy(new PythonAiRunner(enabled, "python", "stt/pipeline.py", "test-model", 150, json));

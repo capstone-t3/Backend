@@ -26,6 +26,11 @@
 
 ## 사건 녹음 → 상황 추정
 
+기기 연속 녹음과 최근 5분 버퍼의 연결 정책은 [녹음 버퍼 정책](recording-buffer-policy.md)에 정리했다.
+기기 녹음은 후속 [Wear OS 프로젝트](../wear-recorder/README.md)에 구현했으며 실기기 검증은 남아 있다.
+워치용 POST .../audio/recordings는 확인 전 보관하고 확인 후 워커가 분석한다.
+기존 POST .../audio의 확인 후 즉시 분석 계약은 호환을 위해 유지한다.
+
 후속 [YAMNet 환경음 분석](environmental-audio-api.md)을 연결했다. 같은 원본의 환경음 분석 결과를 먼저 저장하고
 기존 STT·상황 분석을 수행한다. 환경음 실패는 별도로 기록하며 STT를 중단하지 않는다.
 

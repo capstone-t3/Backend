@@ -10,11 +10,13 @@ import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 
 @Entity
-@Table(name = "event_ai_records", indexes = @Index(name = "idx_ai_event_id", columnList = "event_id, id"))
+@Table(name = "event_ai_records", indexes = {
+        @Index(name = "idx_ai_event_id", columnList = "event_id, id"),
+        @Index(name = "idx_ai_status_id", columnList = "status, id")})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EventAiRecord {
-    public enum Status { PROCESSING, COMPLETED, FAILED }
+    public enum Status { WAITING_CONFIRMATION, QUEUED, SKIPPED, PROCESSING, COMPLETED, FAILED }
     public enum Match { PENDING, MATCHED, NOT_MATCHED }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -31,6 +33,12 @@ public class EventAiRecord {
     private String failureCode;
     private String storedFilename;
     private Long clipStartOffsetMs;
+    private Instant recordingStartedAt;
+    private Instant recordingEndedAt;
+    private String originalSha256;
+    private Boolean declaredWindowComplete;
+    private Instant processingStartedAt;
+    private Instant uploadedAt;
     @Column(columnDefinition = "TEXT")
     private String sourceText;
     @Column(columnDefinition = "LONGTEXT")
@@ -72,7 +80,53 @@ public class EventAiRecord {
         record.status = Status.PROCESSING;
         record.stage = kind == AiInputKind.INCIDENT_AUDIO ? "ENVIRONMENT" : kind == AiInputKind.GUARDIAN_TEXT ? "SITUATION" : kind == AiInputKind.FEEDBACK_TEXT ? "FEEDBACK" : "STT";
         record.createdAt = Instant.now();
+        record.processingStartedAt = record.createdAt;
+        if (kind == AiInputKind.INCIDENT_AUDIO && filename != null) record.uploadedAt = record.createdAt;
         return record;
+    }
+
+    public static EventAiRecord stored(ObservationEvent event, String filename, long offset,
+            Instant start, Instant end, String sha256, boolean completeWindow) {
+        EventAiRecord record = start(event, AiInputKind.INCIDENT_AUDIO, null, filename, offset, 0);
+        record.contextVersion = null;
+        record.processingStartedAt = null;
+        record.recordingStartedAt = start;
+        record.recordingEndedAt = end;
+        record.originalSha256 = sha256;
+        record.declaredWindowComplete = completeWindow;
+        record.status = Status.WAITING_CONFIRMATION;
+        record.stage = "WAITING_CONFIRMATION";
+        record.reflectInitialConfirmation(event.getInitialConfirmation());
+        return record;
+    }
+
+    public void reflectInitialConfirmation(com.example.capstone.event.entity.InitialConfirmation confirmation) {
+        if (status != Status.WAITING_CONFIRMATION && status != Status.QUEUED) return;
+        if (confirmation == com.example.capstone.event.entity.InitialConfirmation.DISTRESS_CONFIRMED) {
+            status = Status.QUEUED;
+            stage = "QUEUED";
+        } else if (confirmation == com.example.capstone.event.entity.InitialConfirmation.FALSE_ALARM) {
+            status = Status.SKIPPED;
+            stage = "SKIPPED_FALSE_ALARM";
+            completedAt = Instant.now();
+        }
+    }
+
+    public void activate(long version, EventStatus previousStatus) {
+        if (status != Status.QUEUED) throw new IllegalStateException("녹음이 분석 대기 상태가 아닙니다.");
+        status = Status.PROCESSING;
+        stage = "ENVIRONMENT";
+        contextVersion = version;
+        previousEventStatus = previousStatus;
+        processingStartedAt = Instant.now();
+    }
+
+    public void copyRecordingMetadata(EventAiRecord previous) {
+        recordingStartedAt = previous.recordingStartedAt;
+        recordingEndedAt = previous.recordingEndedAt;
+        originalSha256 = previous.originalSha256;
+        declaredWindowComplete = previous.declaredWindowComplete;
+        uploadedAt = previous.uploadedAt;
     }
 
     public void transcribed(JsonNode result) {

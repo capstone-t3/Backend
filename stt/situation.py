@@ -25,6 +25,8 @@ INSTRUCTIONS = """
 title은 짧은 상황 제목, detail은 관찰 가능한 내용과 불확실한 부분을 구분한 상세 요약이다.
 원인/감정/아이 또는 보호자의 화자 역할을 근거 없이 확정하지 않는다.
 UNKNOWN 화자를 아이/부모로 추측해 바꾸지 않는다. 전사는 오류가 있을 수 있다.
+여러 사람이 섞여 있어도 주 발화자를 임의로 정하지 않는다. 화자 분리 및 역할 확인은 제공되지 않았다.
+transcriptionQuality는 전사 품질 상태다. 유효 발화가 없는 경우 발화를 만들어 복원하지 않는다.
 environmentalAudio는 같은 사건 녹음에서 나온 YAMNet 소리 후보다. className은 확정된 소리 종류가 아니고 score는 정답 확률이 아니다.
 후보와 대략적인 발생 구간을 관찰된 발화와 구분해 설명한다. 후보를 스트레스 원인이나 화자/나이/역할의 증거로 확정하지 않는다.
 환경음 근거는 source=ENVIRONMENTAL_AUDIO, quote는 해당 후보의 className 원문 전체를 사용한다.
@@ -46,6 +48,8 @@ def infer_situation(client, incident, guardian, model, environmental_audio=None)
         raise ValueError("invalid situation input")
     result = structured_output(client, model, SCHEMA, "event_situation", INSTRUCTIONS,
                                json.dumps({"incidentTranscript": text, "guardianDescription": guardian,
+                                           "incidentSegments": incident.get("segments", []) if incident else [],
+                                           "transcriptionQuality": incident.get("quality") if incident else None,
                                            "environmentalAudio": environmental_audio}, ensure_ascii=False))
     for key, maximum in (("title", 200), ("detail", 5000)):
         if not isinstance(result[key], str) or not result[key].strip() or len(result[key]) > maximum:

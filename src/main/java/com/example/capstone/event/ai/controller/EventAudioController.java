@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import jakarta.validation.Valid;
+import com.example.capstone.event.ai.dto.IncidentRecordingRequest;
 import java.net.URI;
 
 @RestController
@@ -20,6 +22,13 @@ import java.net.URI;
 public class EventAudioController {
     private final SituationService situations;
     private final ObservationEventService events;
+
+    @PostMapping(value = "/recordings", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<EventDetailResponse> store(@PathVariable("eventId") Long eventId,
+            @RequestPart("file") MultipartFile file, @Valid @RequestPart("metadata") IncidentRecordingRequest metadata) {
+        situations.storeIncidentRecording(eventId, file, metadata);
+        return ResponseEntity.accepted().location(URI.create("/events/" + eventId + "/audio")).body(events.getEvent(eventId));
+    }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<EventDetailResponse> upload(@PathVariable("eventId") Long eventId,
