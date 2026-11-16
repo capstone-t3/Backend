@@ -51,7 +51,12 @@ public final class WatchController {
                 put(start, "sessionId", sessionId); put(start, "sessionStartedAt", startedAt.toString());
                 put(start, "backendUrl", backendUrl); put(start, "anchorElapsedNanos", clock.anchorElapsedNanos());
                 put(start, "anchorEpochMillis", clock.anchorEpochMillis()); put(start, "clockUncertaintyMillis", clock.uncertaintyMillis);
-                return rpc(start, false);
+                return rpc(start, false).thenApply(startReply -> {
+                    if (!"RECORDING".equals(startReply.optString("status")) || !startReply.optBoolean("recording")
+                            || !startReply.optBoolean("replaying") || startReply.optString("sensorStreamId").isEmpty())
+                        throw new CompletionException(new IllegalStateException("워치의 녹음·WESAD 재생 시작을 확인하지 못했습니다."));
+                    return startReply;
+                });
             });
         });
     }

@@ -81,7 +81,7 @@ public class SituationService {
                         if ("FAILED".equals(environmental.path("status").asString()))
                             environmental = EnvironmentalAudioValidation.failed(environmental.path("failureCode").asString());
                     } catch (RuntimeException exception) {
-                        String code = exception instanceof ResponseStatusException status ? "HTTP_" + status.getStatusCode().value() : "ANALYSIS_FAILED";
+                        String code = AiProcessingException.codeOf(exception);
                         environmental = EnvironmentalAudioValidation.failed(code);
                     }
                     store.environmentalAudio(job.id(), environmental);
@@ -99,7 +99,10 @@ public class SituationService {
             EventAiStore.Job input = store.prepareSituation(job.id());
             store.completeSituation(job.id(), client.inferSituation(job.eventId(), input.incidentTranscript(), input.guardianContext(), input.environmentalAudio()));
         } catch (RuntimeException exception) {
-            store.fail(job.id(), exception instanceof ResponseStatusException status ? "HTTP_" + status.getStatusCode().value() : "PROCESSING_FAILED");
+            String code = AiProcessingException.codeOf(exception);
+            store.fail(job.id(), code);
+            org.slf4j.LoggerFactory.getLogger(SituationService.class).warn(
+                    "Event AI failed: eventId={}, recordId={}, code={}", job.eventId(), job.id(), code);
             throw exception;
         }
     }

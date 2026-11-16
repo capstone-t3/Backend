@@ -7,6 +7,12 @@ import java.nio.charset.StandardCharsets;
 
 final class ApiClient {
     static JSONObject request(String base, String method, String path, JSONObject body) throws Exception {
+        return new JSONObject(requestText(base, method, path, body, false));
+    }
+    static org.json.JSONArray list(String base, String path) throws Exception {
+        return new org.json.JSONArray(requestText(base, "GET", path, null, true));
+    }
+    private static String requestText(String base, String method, String path, JSONObject body, boolean array) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
         try {
             connection.setInstanceFollowRedirects(false); connection.setRequestMethod(method);
@@ -25,7 +31,7 @@ final class ApiClient {
                     if (output.size() + count > 262144) throw new IOException("서버 응답 크기 초과");
                     output.write(buffer, 0, count);
                 }
-                return output.size() == 0 ? new JSONObject() : new JSONObject(output.toString("UTF-8"));
+                return output.size() == 0 ? (array ? "[]" : "{}") : output.toString("UTF-8");
             }
         } finally { connection.disconnect(); }
     }

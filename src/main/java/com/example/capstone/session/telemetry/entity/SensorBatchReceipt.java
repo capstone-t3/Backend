@@ -31,6 +31,8 @@ public class SensorBatchReceipt {
     private String streamId;
     @Column(name = "received_at", nullable = false, updatable = false)
     private Instant receivedAt;
+    private Long startOffsetMs;
+    private Integer durationMs;
 
     public static SensorBatchReceipt accepted(SensorBatchRequest request, ObservationSession session, String streamId, Instant now) {
         SensorBatchReceipt receipt = new SensorBatchReceipt();
@@ -40,6 +42,8 @@ public class SensorBatchReceipt {
         receipt.sequence = request.getSequence();
         receipt.streamId = streamId;
         receipt.receivedAt = now;
+        receipt.startOffsetMs = request.getStartOffsetMs();
+        receipt.durationMs = request.getDurationMs();
         return receipt;
     }
 }

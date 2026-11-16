@@ -30,11 +30,11 @@ public final class EnvironmentalAudioValidation {
                 .put("failureCode", code).put("scoreMeaning", SCORE_MEANING)
                 .put("message", "환경음 분석을 사용할 수 없습니다. STT 전사문과 보호자 설명으로 상황을 확인해 주세요.");
         result.put("diagnosticHint", switch (code) {
-            case "DEPENDENCY_UNAVAILABLE" -> "YAMNET_PYTHON과 audio-analysis/requirements.txt 설치 여부를 확인해주세요.";
+            case "DEPENDENCY_UNAVAILABLE", "AI_DEPENDENCY_UNAVAILABLE" -> "YAMNET_PYTHON과 audio-analysis/requirements.txt 설치 여부를 확인해주세요.";
             case "MODEL_UNAVAILABLE" -> "YAMNet 모델 캐시, YAMNET_MODEL_HANDLE, 최초 모델 다운로드 연결을 확인해주세요.";
             case "DECODE_FAILED", "INVALID_AUDIO" -> "녹음 파일의 오디오 트랙과 지원 형식을 확인해주세요.";
-            case "HTTP_503" -> "환경음 기능 활성화 여부, Python 실행 경로와 스크립트 경로를 확인해주세요.";
-            case "HTTP_504" -> "환경음 분석 제한 시간과 모델 초기 로딩 시간을 확인해주세요.";
+            case "HTTP_503", "AI_DISABLED", "AI_SCRIPT_UNAVAILABLE", "AI_PROCESS_START_FAILED", "AI_RESULT_READ_FAILED" -> "환경음 기능 활성화 여부, Python 실행 경로와 스크립트 경로를 확인해주세요.";
+            case "HTTP_504", "AI_PROCESS_TIMEOUT" -> "환경음 분석 제한 시간과 모델 초기 로딩 시간을 확인해주세요.";
             default -> "환경음 분석 실패 코드를 확인하고 같은 원본 녹음으로 환경음 분석을 재시도해주세요.";
         });
         result.putArray("candidates");

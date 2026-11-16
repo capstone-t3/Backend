@@ -81,6 +81,42 @@ class PythonAiRunnerTests {
     }
 
     @Test
+    void structuredDiagnosticsKeepSafeCodesAndHttpSemantics() throws Exception {
+        for (Object[] pair : new Object[][] {{"STT_AUDIO_DECODE_FAILED", 502}, {"STT_DEPENDENCY_UNAVAILABLE", 503},
+                {"OPENAI_RATE_LIMITED", 502}, {"OPENAI_TIMEOUT", 504}, {"OPENAI_PERMISSION_DENIED", 502}}) {
+            PythonAiRunner client = client(true);
+            doAnswer(call -> {
+                List<String> command = call.getArgument(0);
+                Files.writeString(Path.of(command.get(command.indexOf("--output") + 1)),
+                        "{\"eventId\":\"28\",\"operation\":\"TRANSCRIBE\",\"model\":\"test-model\",\"errorCode\":\"" + pair[0] + "\"}");
+                return process(1);
+            }).when(client).startProcess(anyList());
+            AiProcessingException failure = assertThrows(AiProcessingException.class,
+                    () -> client.run(28L, "TRANSCRIBE", json.createObjectNode(), null));
+            assertEquals(pair[0], failure.getFailureCode());
+            assertEquals(pair[1], failure.getStatusCode().value());
+            assertEquals(pair[0], AiProcessingException.codeOf(failure));
+        }
+    }
+
+    @Test
+    void untrustedDiagnosticCodesAndMismatchedEventIdsAreIgnored() throws Exception {
+        for (String value : new String[] {"{\"eventId\":\"28\",\"operation\":\"TRANSCRIBE\",\"model\":\"test-model\",\"errorCode\":\"private transcript\"}",
+                "{\"eventId\":\"99\",\"operation\":\"TRANSCRIBE\",\"model\":\"test-model\",\"errorCode\":\"STT_DEPENDENCY_UNAVAILABLE\"}"}) {
+            PythonAiRunner client = client(true);
+            doAnswer(call -> {
+                List<String> command = call.getArgument(0);
+                Files.writeString(Path.of(command.get(command.indexOf("--output") + 1)), value);
+                return process(1);
+            }).when(client).startProcess(anyList());
+            ResponseStatusException failure = assertThrows(ResponseStatusException.class,
+                    () -> client.run(28L, "TRANSCRIBE", json.createObjectNode(), null));
+            assertEquals("HTTP_502", AiProcessingException.codeOf(failure));
+            assertFalse(failure.getReason().contains("private transcript"));
+        }
+    }
+
+    @Test
     void timeoutKillsProcess() throws Exception {
         PythonAiRunner client = client(true);
         Process process = mock(Process.class);

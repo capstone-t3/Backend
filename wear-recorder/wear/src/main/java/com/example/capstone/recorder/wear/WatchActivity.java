@@ -17,6 +17,8 @@ public final class WatchActivity extends Activity {
             else {
                 var state = service.state();
                 status.setText((state.optBoolean("recording") ? "최근 5분 순환 녹음 중\n세션 " + state.optLong("sessionId") : "스마트폰 관찰 시작 대기")
+                        + "\nWESAD " + state.optString("replayStatus", "NOT_STARTED")
+                        + " · 서버 접수 " + state.optInt("sensorAcceptedBatches") + "/" + state.optInt("sensorTotalBatches") + "개"
                         + "\n미전송 파일 " + state.optInt("pendingUploads") + "개\n" + state.optString("error"));
             }
             handler.postDelayed(this, 1000);
@@ -32,6 +34,8 @@ public final class WatchActivity extends Activity {
         stop.setOnClickListener(view -> startService(new Intent(this, RecorderService.class).setAction(RecorderService.DISARM)));
         Button retry = new Button(this); retry.setText("전송 재시도"); layout.addView(retry);
         retry.setOnClickListener(view -> new Outbox(this).retryAll(this));
+        Button replay = new Button(this); replay.setText("WESAD 재생 테스트"); layout.addView(replay);
+        replay.setOnClickListener(view -> startActivity(new Intent(this, ReplayActivity.class)));
         setContentView(scroll);
     }
     private void prepare() {

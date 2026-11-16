@@ -53,3 +53,4 @@ WESAD/
 /data/event-audio/
 /audio-analysis/.cache/
 /audio-analysis/outputs/
+/wear-recorder/wear/src/main/assets/replay/*.json
