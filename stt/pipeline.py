@@ -7,6 +7,12 @@ from pathlib import Path
 from ai_common import transcribe
 from feedback import FeedbackInputError, extract_feedback
 from situation import infer_situation
+from processing_errors import classify_error
+
+
+def write_failure(args, code):
+    args.output.write_text(json.dumps({"eventId": str(args.event_id), "operation": args.mode,
+                                      "model": args.model, "errorCode": code}), encoding="utf-8")
 
 
 def run_operation(client, mode, data, audio, model):
@@ -32,10 +38,12 @@ def main():
     if args.output.exists() or not args.output.parent.is_dir() or args.event_id <= 0:
         parser.error("invalid output or event id")
     if not os.environ.get("OPENAI_API_KEY", "").strip():
+        write_failure(args, "OPENAI_KEY_MISSING")
         return 3
     try:
         from openai import OpenAI, OpenAIError
     except ImportError:
+        write_failure(args, "OPENAI_SDK_UNAVAILABLE")
         return 3
     try:
         data = json.loads(args.input.read_text(encoding="utf-8"))
@@ -45,8 +53,10 @@ def main():
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(result, output, ensure_ascii=False)
     except FeedbackInputError:
+        write_failure(args, "AI_INPUT_INVALID")
         return 2
-    except (OpenAIError, OSError, ValueError, RuntimeError, TypeError, KeyError):
+    except (OpenAIError, OSError, ValueError, RuntimeError, TypeError, KeyError, ImportError) as error:
+        write_failure(args, classify_error(error))
         return 1
     return 0
 

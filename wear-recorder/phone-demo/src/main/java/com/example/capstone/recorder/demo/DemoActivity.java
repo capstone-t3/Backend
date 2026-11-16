@@ -8,6 +8,7 @@ import android.text.InputType;
 import android.widget.*;
 import com.example.capstone.recorder.core.MultipartUpload;
 import com.example.capstone.recorder.phone.WatchController;
+import com.example.capstone.recorder.phone.DetectionCaptureDispatcher;
 import org.json.JSONObject;
 import java.time.Instant;
 import java.util.*;
@@ -23,6 +24,21 @@ public final class DemoActivity extends Activity {
     private long sessionId, childId, epochAnchor, elapsedAnchor, uncertainty, eventId;
     private String base, nodeId, detectedAt;
     private boolean capturePending;
+    private final Handler captureHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean visible;
+    private final java.util.concurrent.atomic.AtomicBoolean pollQueued = new java.util.concurrent.atomic.AtomicBoolean();
+    private final Runnable pollCaptures = new Runnable() {
+        @Override public void run() {
+            if (!visible) return;
+            if (pollQueued.compareAndSet(false, true)) io.execute(() -> {
+                try { pollCaptureRequest(); }
+                catch (Exception failure) {
+                    runOnUiThread(() -> { if (visible && !isDestroyed()) status.setText("감지·녹음 확보 요청 확인 실패. 연결과 워치 상태를 확인해주세요. 자동 재확인합니다."); });
+                } finally { pollQueued.set(false); }
+            });
+            captureHandler.postDelayed(this, 2000);
+        }
+    };
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved); preferences = getSharedPreferences("observer-demo", MODE_PRIVATE);
@@ -78,6 +94,7 @@ public final class DemoActivity extends Activity {
     private String watchStatus() throws Exception {
         JSONObject state = watch().status().get(15, TimeUnit.SECONDS);
         return state.optBoolean("recording") ? "워치 녹음 중 — 세션 " + state.optLong("sessionId")
+                + "\nWESAD " + state.optString("replayStatus") + " · 서버 접수 " + state.optInt("sensorAcceptedBatches") + "개"
                 : state.optBoolean("armed") ? "워치 준비 완료 (아직 녹음하지 않음)" : "워치에서 관찰 준비를 켜주세요.";
     }
     private String start() throws Exception {
@@ -102,7 +119,7 @@ public final class DemoActivity extends Activity {
         try {
             JSONObject reply = watch().start(sessionId, started, base, elapsedAnchor, epochAnchor, uncertainty).get(20, TimeUnit.SECONDS);
             if (!reply.optBoolean("recording")) throw new IllegalStateException("워치 녹음을 확인하지 못했습니다.");
-            return "관찰 중 — 워치 녹음 확인\n세션 " + sessionId;
+            return "관찰 중 — 워치 녹음·WESAD 재생 시작 확인\n세션 " + sessionId + "\n서버 수신은 상태 조회로 확인해주세요.";
         } catch (Exception failure) {
             // A lost START ACK does not prove the watch failed to start. Persist a STOP before closing this session.
             try { watch().stop(sessionId).get(15, TimeUnit.SECONDS); } catch (Exception ignored) { }
@@ -150,6 +167,32 @@ public final class DemoActivity extends Activity {
                 .putLong("epochAnchor", epochAnchor).putLong("elapsedAnchor", elapsedAnchor).putLong("uncertainty", uncertainty)
                 .putLong("eventId", eventId).putString("detectedAt", detectedAt).putBoolean("capturePending", capturePending).apply();
     }
-    @Override protected void onDestroy() { io.shutdown(); super.onDestroy(); }
+    private void pollCaptureRequest() throws Exception {
+        if (!visible || sessionId <= 0 || base == null || base.isEmpty()) return;
+        var requests = ApiClient.list(base, "/sessions/" + sessionId + "/capture-requests");
+        if (requests.length() == 0 || !visible) return;
+        JSONObject request = requests.getJSONObject(0);
+        if (eventId == 0) {
+            eventId = request.getLong("eventId"); detectedAt = request.getString("detectedAt"); persist();
+        }
+        var dispatcher = new DetectionCaptureDispatcher(
+                (session, event, time) -> watch().onIncidentDetected(session, event, time).get(15, TimeUnit.SECONDS),
+                (session, id, result) -> ApiClient.request(base, "POST", "/sessions/" + session + "/capture-requests/" + id + "/ack", result),
+                new DetectionCaptureDispatcher.Store() {
+                    public String get(String key) { return preferences.getString(key, null); }
+                    public void put(String key, String value) {
+                        if (!preferences.edit().putString(key, value).commit()) throw new IllegalStateException("CAPTURE_ACK_SAVE_FAILED");
+                    }
+                });
+        String result = dispatcher.dispatch(sessionId, request);
+        String label = "SIMULATION".equals(request.optString("origin")) ? "시연용 감지" : "스트레스 의심 감지";
+        long selectedEvent = eventId;
+        runOnUiThread(() -> { if (visible && !isDestroyed()) status.setText(label + " · 사건 " + request.optLong("eventId")
+                + "\n녹음 확보: " + result + "\n현재 확인 버튼 대상: 사건 " + selectedEvent
+                + "\n분석 전 보호자 최초 확인이 필요합니다."); });
+    }
+    @Override protected void onResume() { super.onResume(); visible = true; captureHandler.post(pollCaptures); }
+    @Override protected void onPause() { visible = false; captureHandler.removeCallbacks(pollCaptures); super.onPause(); }
+    @Override protected void onDestroy() { captureHandler.removeCallbacksAndMessages(null); io.shutdown(); super.onDestroy(); }
     private interface Action { String run() throws Exception; }
 }

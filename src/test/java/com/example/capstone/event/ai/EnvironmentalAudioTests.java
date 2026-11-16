@@ -164,6 +164,28 @@ class EnvironmentalAudioTests {
         TestTransaction.start();
     }
 
+    @Test void separateRuntimeFailuresRemainVisibleAfterGuardianTextCreatesSituation() throws Exception {
+        Long id = event(InitialConfirmation.DISTRESS_CONFIRMED).getId();
+        TestTransaction.flagForCommit(); TestTransaction.end();
+        doThrow(new AiProcessingException(503, "AI_PROCESS_START_FAILED", "private runtime details"))
+                .when(analyzer).analyze(eq(id), anyLong(), any(), anyLong());
+        doThrow(new AiProcessingException(502, "STT_AUDIO_DECODE_FAILED", "private audio details"))
+                .when(client).transcribe(eq(id), anyLong(), any(), anyLong());
+        mvc.perform(multipart("/events/{id}/audio", id).file(audio()).param("clipStartOffsetMs", "30000"))
+                .andExpect(status().isBadGateway());
+        mvc.perform(get("/events/{id}", id))
+                .andExpect(jsonPath("$.incidentAudio.status").value("FAILED"))
+                .andExpect(jsonPath("$.incidentAudio.stage").value("STT"))
+                .andExpect(jsonPath("$.incidentAudio.failureCode").value("STT_AUDIO_DECODE_FAILED"))
+                .andExpect(jsonPath("$.incidentAudio.environmentalAudio.failureCode").value("AI_PROCESS_START_FAILED"));
+        mvc.perform(patch("/events/{id}/context", id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"guardianContext\":\"장난감이 고장났어요\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.situation.title").value("상황 초안"))
+                .andExpect(jsonPath("$.incidentAudio.failureCode").value("STT_AUDIO_DECODE_FAILED"));
+        TestTransaction.start();
+    }
+
     @Test void environmentalRetryReusesSttPreservesFailureAndRequiresNewSituationConfirmation() throws Exception {
         var event = event(InitialConfirmation.DISTRESS_CONFIRMED);
         Long id = event.getId();

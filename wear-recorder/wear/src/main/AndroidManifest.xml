@@ -15,6 +15,7 @@
         <activity android:name=".WatchActivity" android:exported="true" android:taskAffinity="">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
+        <activity android:name=".ReplayActivity" android:exported="false" />
         <service android:name=".RecorderService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".WatchMessageService" android:exported="true">
             <intent-filter>

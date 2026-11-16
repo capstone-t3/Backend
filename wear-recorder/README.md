@@ -1,6 +1,8 @@
 # Wear OS 사건 녹음 앱과 안드로이드 연동 모듈
 
 기존 Spring Boot 프로젝트와 별도로 여는 Android Gradle 프로젝트다. 생체신호는 수집하지 않으며 Watch8 전용 API를 사용하지 않는다.
+WESAD 재생의 [데이터 준비·단독 재생·START 연동](../docs/wear-wesad-replay.md)을 추가했다. 스마트폰 START 하나로 실제 녹음과 WESAD 재생·센서 배치 전송을 시작한다. 페어링·워치 관찰 준비가 필요하다.
+[감지 결과→사건→CAPTURE 연결](../docs/detection-event-capture.md)도 추가했다. phone-demo가 열린 동안 대기 요청을 조회해 워치로 자동 전달한다. 실제 감지 모델·백그라운드 푸시 구현과는 구분한다.
 코드의 지원 하한은 Wear OS 3/Android API 30이다. 기종별 마이크·백그라운드·배터리 동작은 실기기 검증이 필요하다.
 
 ## 구성
@@ -21,6 +23,7 @@ Google Play services Wearable 20.0.1과 WorkManager 2.10.2를 사용한다.
 워치: 앱 열기 → 마이크·알림 권한 허용 → 관찰 준비(아직 녹음하지 않음)
 스마트폰: 관찰 시작 → 서버 세션 생성 → 시간 매핑 → 워치 START
 워치: 실제 AudioRecord 시작 확인 → RECORDING ACK → 최근 5분 순환 녹음
+      + 같은 START에서 WESAD 재생 → 1초 배치 서버 전송 (수신 건수 별도 확인)
 사건: 서버 사건 ID·DB 세션 ID·감지 UTC → CAPTURE
 워치: 직전 구간 WAV 고정 → 전송 대기열 → 서버 보관 전용 업로드
        녹음 스레드는 계속 실행

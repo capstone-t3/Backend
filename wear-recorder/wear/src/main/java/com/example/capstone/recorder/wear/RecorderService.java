@@ -22,6 +22,10 @@ public final class RecorderService extends Service {
     private final ExecutorService commands = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile AudioEngine engine;
+    private volatile LiveSensorReplay sensorReplay;
+    private CombinedObservation observation;
+    private volatile Object runToken;
+    private volatile boolean destroyed;
     private volatile boolean armed;
     private volatile long sessionId;
     private volatile String lastError = "";
@@ -76,6 +80,7 @@ public final class RecorderService extends Service {
         if (service != null) service.reply(node, request, "NEEDS_WATCH_PREPARATION", "워치에서 관찰 준비를 켜주세요.", null);
     }
     private void handle(String node, JSONObject request) {
+        boolean startingNewRun = false;
         try {
             String type = request.getString("type");
             long requestedSession = request.getLong("sessionId");
@@ -84,26 +89,51 @@ public final class RecorderService extends Service {
                 if (wasStopped(this, requestedSession)) throw new IllegalStateException("SESSION_ALREADY_STOPPED");
                 if (engine != null && engine.isRecording()) {
                     if (sessionId != requestedSession || !node.equals(owner)) throw new IllegalStateException("ANOTHER_SESSION_IS_RECORDING");
-                    reply(node, request, "RECORDING", "녹음 중", state()); return;
+                    reply(node, request, "RECORDING", "녹음·WESAD 재생 상태", state()); return;
+                }
+                if (engine != null) {
+                    if (!node.equals(owner)) throw new IllegalStateException("SESSION_OR_PHONE_MISMATCH");
+                    stopRecording();
                 }
                 String url = MultipartUpload.validateBaseUrl(request.getString("backendUrl"), BuildConfig.DEBUG);
                 SessionClock mapping = new SessionClock(request.getLong("anchorElapsedNanos"), request.getLong("anchorEpochMillis"),
                         request.getLong("clockUncertaintyMillis"));
                 long anchorAge = SystemClock.elapsedRealtimeNanos() - mapping.anchorElapsedNanos();
                 if (anchorAge < 0 || anchorAge > 30_000_000_000L || mapping.uncertaintyMillis > 5000) throw new IllegalArgumentException("CLOCK_SYNC_REQUIRED");
-                sessionStartedAt = Instant.parse(request.getString("sessionStartedAt"));
-                clock = mapping; owner = node; backendUrl = url; sessionId = requestedSession;
-                engine = new AudioEngine(this, error -> commands.execute(() -> {
-                    lastError = error; stopRecording(); updateNotification("녹음 중단: 워치를 확인해주세요.");
-                }));
-                wakeLock.acquire(60_000L);
-                engine.start(); lastError = ""; updateNotification("최근 5분을 순환 녹음 중");
-                reply(node, request, "RECORDING", "녹음 시작 확인", state());
+                Instant started = Instant.parse(request.getString("sessionStartedAt"));
+                SensorReplay.Dataset dataset;
+                try (var input = getAssets().open("replay/wesad_demo.json")) {
+                    dataset = ReplayDatasetLoader.load(input);
+                } catch (Exception failure) { throw new IllegalStateException("REPLAY_DATASET_UNAVAILABLE"); }
+                synchronized (this) {
+                    if (destroyed) throw new IllegalStateException("SERVICE_STOPPED");
+                    Object token = new Object();
+                    startingNewRun = true;
+                    sessionStartedAt = started;
+                    clock = mapping; owner = node; backendUrl = url; sessionId = requestedSession;
+                    runToken = token;
+                    engine = new AudioEngine(this, error -> onRunFailure(token, error));
+                    AudioEngine audio = engine;
+                    sensorReplay = new LiveSensorReplay(dataset, mapping, requestedSession, started, url,
+                            error -> onRunFailure(token, error));
+                    observation = new CombinedObservation(new CombinedObservation.Part() {
+                        @Override public void start() {
+                            audio.start();
+                            if (!audio.isRecording()) throw new IllegalStateException("MICROPHONE_START_FAILED");
+                        }
+                        @Override public void stop() { audio.stop(); }
+                    }, sensorReplay);
+                    wakeLock.acquire(60_000L);
+                    observation.start();
+                    if (!audio.isRecording()) throw new IllegalStateException("MICROPHONE_START_FAILED");
+                }
+                lastError = ""; updateNotification("순환 녹음 중 · WESAD 상태는 앱에서 확인");
+                reply(node, request, "RECORDING", "녹음·WESAD 재생 시작 확인 (서버 수신은 별도 확인)", state());
             } else {
                 if (sessionId != 0 && (requestedSession != sessionId || !node.equals(owner))) throw new IllegalStateException("SESSION_OR_PHONE_MISMATCH");
                 if ("STOP".equals(type)) {
                     stopRecording(); rememberStopped(this, requestedSession); updateNotification("스마트폰 관찰 시작 대기");
-                    reply(node, request, "STOPPED", "녹음 종료 확인", state());
+                    reply(node, request, "STOPPED", "녹음·WESAD 전송 종료 확인", state());
                 } else if ("CAPTURE".equals(type)) {
                     if (engine == null || !engine.isRecording() || requestedSession != sessionId) throw new IllegalStateException("NOT_RECORDING");
                     long eventId = request.getLong("eventId");
@@ -125,21 +155,48 @@ public final class RecorderService extends Service {
                 } else throw new IllegalArgumentException("UNKNOWN_COMMAND");
             }
         } catch (Exception error) {
-            if ("START".equals(request.optString("type")) && engine != null && !engine.isRecording()) stopRecording();
+            if (startingNewRun) lastError = error.getMessage() != null && error.getMessage().matches("[A-Z0-9_]{1,64}")
+                    ? error.getMessage() : "OBSERVATION_START_FAILED";
+            if ("START".equals(request.optString("type")) && (startingNewRun || engine != null && !engine.isRecording())) stopRecording();
             String code = error.getMessage();
             reply(node, request, "ERROR_COMMAND", code != null && code.matches("[A-Z0-9_]{1,64}") ? code : "워치 명령을 처리하지 못했습니다.", null);
         }
     }
     private synchronized void stopRecording() {
+        runToken = null;
+        CombinedObservation combined = observation; observation = null;
         AudioEngine active = engine; engine = null;
-        if (active != null) active.stop();
-        sessionId = 0;
-        if (wakeLock.isHeld()) wakeLock.release();
+        try {
+            if (combined != null) combined.stop();
+            else {
+                if (sensorReplay != null) sensorReplay.stop();
+                if (active != null) active.stop();
+            }
+        } finally {
+            sessionId = 0;
+            if (wakeLock.isHeld()) wakeLock.release();
+        }
+    }
+    private void onRunFailure(Object token, String error) {
+        try {
+            commands.execute(() -> {
+                if (runToken != token || destroyed) return;
+                lastError = error;
+                stopRecording();
+                updateNotification("녹음·신호 전송 중단: 워치를 확인해주세요.");
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) { }
     }
     JSONObject state() {
         JSONObject value = new JSONObject();
         try { value.put("armed", armed).put("recording", engine != null && engine.isRecording()).put("sessionId", sessionId)
-                .put("error", lastError).put("pendingUploads", new Outbox(this).pendingCount()); }
+                .put("error", lastError).put("pendingUploads", new Outbox(this).pendingCount());
+            LiveSensorReplay replay = sensorReplay;
+            if (replay != null) {
+                JSONObject sensors = replay.state();
+                for (Iterator<String> keys = sensors.keys(); keys.hasNext();) { String key = keys.next(); value.put(key, sensors.get(key)); }
+            } else value.put("replaying", false).put("replayStatus", "NOT_STARTED").put("sensorAcceptedBatches", 0);
+        }
         catch (Exception ignored) { }
         return value;
     }
@@ -177,7 +234,7 @@ public final class RecorderService extends Service {
         preferences.edit().putStringSet("stoppedSessions", previous).commit();
     }
     @Override public void onDestroy() {
-        armed = false; current = null; handler.removeCallbacksAndMessages(null);
+        destroyed = true; armed = false; current = null; handler.removeCallbacksAndMessages(null);
         stopRecording(); commands.shutdownNow(); super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }
