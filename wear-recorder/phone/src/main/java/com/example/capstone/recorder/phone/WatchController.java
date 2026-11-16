@@ -24,14 +24,10 @@ public final class WatchController {
         this.context = context.getApplicationContext(); this.nodeId = nodeId;
     }
     public static CompletableFuture<String> findSingleWatch(Context context) {
-        CompletableFuture<String> result = new CompletableFuture<>();
-        Wearable.getCapabilityClient(context).getCapability(Protocol.CAPABILITY, CapabilityClient.FILTER_REACHABLE)
-                .addOnSuccessListener(info -> {
-                    Set<Node> nodes = info.getNodes();
-                    if (nodes.size() != 1) result.completeExceptionally(new IllegalStateException(nodes.isEmpty() ? "연결된 워치 앱이 없습니다." : "사용할 워치를 선택해야 합니다."));
-                    else result.complete(nodes.iterator().next().getId());
-                }).addOnFailureListener(result::completeExceptionally);
-        return result;
+        return findWatch(context, null);
+    }
+    public static CompletableFuture<String> findWatch(Context context, String preferredId) {
+        return WatchDiscovery.inspect(context).thenApply(snapshot -> WatchDiscovery.select(snapshot.watches, preferredId).id);
     }
     public CompletableFuture<JSONObject> status() { return rpc(command("STATUS"), false); }
 
