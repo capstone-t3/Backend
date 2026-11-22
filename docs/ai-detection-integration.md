@@ -6,17 +6,17 @@
 - 저장소: MySQL. 생체신호 대기열: Redis Streams, 키 sensor:stream.
 - 백엔드 개발 기본 포트: 8080. 실제 접속 주소·포트는 실행 환경에서 별도 공유한다.
 - 기존 STT·상황 LLM·WHO 검색 Python은 Spring이 프로세스로 실행하는 구성이다.
-- 팀원의 감지 AI가 별도 HTTP 서버라면 Spring 백엔드와 AI 서버, 두 애플리케이션 서버를 연결한다.
-  AI 서버가 FastAPI인지 Flask인지 등은 현재 코드에서 확인되지 않으므로 팀원이 알려줘야 한다.
+- 추가된 ai_service는 FastAPI/uvicorn이며 기본 8000 포트의 별도 감지 서버다.
+  Spring 백엔드와 감지 AI 서버, 두 애플리케이션 서버를 연결한다.
+  상태 저장 때문에 AI는 worker 1개, scikit-learn==1.9.1을 유지한다.
 
 현재 구현:
 워치/재생기 → Spring 센서 API → Redis Streams.
 감지 결과 → Spring 사건 생성 API → 스마트폰 시연 앱 → 워치 CAPTURE.
 
-미구현 경계:
-Redis의 실제 센서값을 모델 입력 윈도우로 묶어 팀원의 AI 서버에 전달하는 어댑터.
-기존 consumer.py는 메시지를 출력하고 dummy_worker.py는 연결 시험용 더미 결과만 생성한다.
-실제 모델이 이미 연결돼 있다고 표시하지 않는다.
+`replay/model_worker.py`가 Redis 배치를 60초 윈도우로 모아 특징을 계산하고,
+최종 감지 모델의 결과를 사건 API에 전달한다. 녹음 업로드 이후 기존 YAMNet·STT 경로로 이어진다.
+실행 방법과 특징 추출 가정은 [AI 서비스 연결 문서](ai-service-connection.md)를 따른다.
 
 ## 1. Spring이 받는 생체신호
 
@@ -102,5 +102,5 @@ detectedOffsetMs는 관찰 세션 기준 감지 위치다. 변화 감지 시점�
 3. 윈도우 길이·스트라이드·전처리 및 사용 신호.
 4. 어떤 상태/시점에 사건을 만들어야 하는지.
 
-그 자료를 기준으로 Redis 윈도우 조립·AI HTTP 호출·결과 콜백 어댑터를 구현한다.
+그 자료를 기준으로 현재 특징 추출과 학습 전처리의 일치 여부를 확인한다.
 팀원의 실제 서버 주소나 인증값은 이 문서에 임의로 기입하지 않는다.
