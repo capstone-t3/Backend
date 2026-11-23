@@ -54,6 +54,9 @@ public final class DemoActivity extends Activity {
         childInput = new EditText(this); childInput.setHint("등록한 아동 ID"); childInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         if (childId > 0) childInput.setText(Long.toString(childId)); layout.addView(childInput);
         status = new TextView(this); status.setTextSize(17); status.setPadding(0,16,0,16); layout.addView(status);
+        Button connect = new Button(this); connect.setText("워치 연결·페어링"); layout.addView(connect); buttons.add(connect);
+        connect.setOnClickListener(view -> startActivityForResult(new android.content.Intent(this, WatchConnectionActivity.class)
+                .putExtra("nodeId", nodeId).putExtra("sessionId", sessionId), 100));
         add(layout, "워치 상태 확인", this::watchStatus);
         add(layout, "관찰 시작", this::start);
         add(layout, "시연용 사건 생성·녹음 확보", this::capture);
@@ -88,8 +91,19 @@ public final class DemoActivity extends Activity {
         baseInput.setEnabled(!busy && sessionId == 0); childInput.setEnabled(!busy && sessionId == 0);
     }
     private WatchController watch() throws Exception {
-        if (nodeId == null || nodeId.isEmpty()) nodeId = WatchController.findSingleWatch(this).get(15, TimeUnit.SECONDS);
+        nodeId = WatchController.findWatch(this, nodeId).get(15, TimeUnit.SECONDS);
         return new WatchController(this, nodeId);
+    }
+    @Override protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 100 && resultCode == RESULT_OK && data != null) {
+            String chosen = data.getStringExtra("nodeId");
+            if (chosen == null || chosen.isEmpty() || sessionId > 0 && nodeId != null && !nodeId.isEmpty() && !nodeId.equals(chosen)) return;
+            nodeId = chosen;
+            preferences.edit().putString("nodeId", nodeId).putString("nodeName", data.getStringExtra("nodeName")).apply();
+            status.setText("워치 앱 연결 확인: " + data.getStringExtra("nodeName")
+                    + (data.getBooleanExtra("armed", false) ? "\n관찰 준비 상태를 확인했습니다." : "\n워치에서 마이크 권한과 관찰 준비를 켜주세요."));
+        }
     }
     private String watchStatus() throws Exception {
         JSONObject state = watch().status().get(15, TimeUnit.SECONDS);
