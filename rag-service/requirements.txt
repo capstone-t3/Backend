@@ -1,0 +1,4 @@
+# Versions already used in the project's RAG virtualenv.
+chromadb==1.5.9
+sentence-transformers==6.2.0
+openai==3.46.0

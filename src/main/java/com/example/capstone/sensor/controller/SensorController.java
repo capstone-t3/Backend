@@ -34,7 +34,6 @@ public class SensorController {
     public SensorBatchResponse receiveSensorBatch(
             @Valid @RequestBody SensorBatchRequest request
     ) {
-        // Redis에 추가한 뒤 메시지 ID 받기
         String streamId = sensorStreamService.save(request);
 
         log.info(

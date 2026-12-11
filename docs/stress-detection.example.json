@@ -1,0 +1,9 @@
+{
+  "resultId": "replace-with-stable-result-id",
+  "observationSessionId": 2,
+  "sensorSessionId": "watch-wesad-example",
+  "subjectId": "S2",
+  "detectedOffsetMs": 1000,
+  "origin": "MODEL",
+  "modelName": "replace-with-actual-model-version"
+}
