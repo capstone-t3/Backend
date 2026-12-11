@@ -16,6 +16,8 @@ public class GuidanceGenerationService {
     }
 
     public GuidanceResponse generate(Long eventId, boolean regenerate) {
+        var pending = store.pendingObservationSupport(eventId);
+        if (pending.isPresent()) return pending.get();
         var job = store.begin(eventId, regenerate);
         tools.jackson.databind.JsonNode result = null;
         try {

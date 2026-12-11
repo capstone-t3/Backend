@@ -9,7 +9,6 @@ DATA_PATH = BASE_DIR / "data" / "chunks_bilingual.jsonl"
 DB_PATH = BASE_DIR / "chroma_db"
 COLLECTION_NAME = "who_cst_bge_m3_v1"
 
-# 1. 청크 파일 읽기
 with DATA_PATH.open(encoding="utf-8-sig") as file:
     all_chunks = [
         json.loads(line)
@@ -45,7 +44,6 @@ texts = [chunk["translation_ko"] for chunk in chunks]
 print(f"전체 청크: {len(all_chunks)}개")
 print(f"임베딩 대상: {len(chunks)}개")
 
-# 3. BGE-M3 불러오기
 model = SentenceTransformer("BAAI/bge-m3", device="cpu")
 
 # 긴 본문이 조용히 잘리지 않도록 검사
@@ -64,7 +62,6 @@ for chunk, text in zip(chunks, texts):
             f"모델 한도 {model.max_seq_length}를 초과합니다."
         )
 
-# 4. 한국어 본문을 벡터로 변환
 vectors = model.encode(
     texts,
     batch_size=2,
@@ -72,7 +69,6 @@ vectors = model.encode(
     show_progress_bar=True,
 )
 
-# 5. 디스크에 유지되는 ChromaDB 열기
 client = chromadb.PersistentClient(path=str(DB_PATH))
 
 collection = client.get_or_create_collection(

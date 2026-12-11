@@ -54,3 +54,7 @@ WESAD/
 /audio-analysis/.cache/
 /audio-analysis/outputs/
 /wear-recorder/wear/src/main/assets/replay/*.json
+
+# Local checkout and presentation
+/capstone/
+/docs/cst-guidance-evaluation.pptx

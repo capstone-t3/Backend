@@ -7,10 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib import request, error
 
-# Spring 센서 수집 API
 API_URL = "http://localhost:8080/api/v1/sensor-batches"
 
-# 다운로드한 S2.pkl 위치
 DATA_PATH = (
     Path.home()
     / ".cache"
@@ -25,7 +23,6 @@ DATA_PATH = (
     / "S2.pkl"
 )
 
-# 데이터 불러오기
 parser = argparse.ArgumentParser(description="Replay sensor batches; DB session binding is explicit and optional")
 parser.add_argument("--observation-session-id", type=int)
 parser.add_argument("--seconds", type=int, default=10)
@@ -76,7 +73,6 @@ for sequence in range(replay_seconds):
     target_time = started_at + sequence + 1
     time.sleep(max(0, target_time - time.monotonic()))
 
-    # 이번 1초분 센서값 꺼내기
     bvp_batch = bvp[
         sequence * 64 : (sequence + 1) * 64
     ].reshape(-1).tolist()
@@ -94,7 +90,6 @@ for sequence in range(replay_seconds):
         sequence * 4 : (sequence + 1) * 4
     ].reshape(-1).tolist()
 
-    # SensorBatchRequest에 맞춘 요청 내용
     payload = {
         "subjectId": str(data["subject"]),
         "sessionId": session_id,

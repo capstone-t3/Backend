@@ -41,6 +41,20 @@ public class Child{
     private String speechLevel;
 
     @ElementCollection
+    @CollectionTable(name = "child_behavior_types", joinColumns = @JoinColumn(name = "child_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "behavior_type", nullable = false)
+    private List<BehaviorType> behaviorTypes = new ArrayList<>();
+
+    public void updateBehaviorTypes(List<BehaviorType> values) {
+        if (values != null) {
+            var distinct = values.stream().distinct().sorted().toList();
+            behaviorTypes.clear();
+            behaviorTypes.addAll(distinct);
+        }
+    }
+
+    @ElementCollection
     @CollectionTable(
             name = "child_activities",
             joinColumns = @JoinColumn(name = "child_id")

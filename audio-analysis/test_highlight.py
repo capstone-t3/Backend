@@ -41,7 +41,6 @@ class HighlightTest(unittest.TestCase):
         self.assertLessEqual(h["endOffsetMs"], ce)
         self.assertLess(h["startOffsetMs"], h["endOffsetMs"])
 
-    # ---- 기본 경로 ----
     def test_evidence_cry_and_nearby_speech_are_one_highlight(self):
         out = select(trans([("그만 해", 700000, 702000), ("싫어 싫어", 703000, 705000), ("이제 가자", 706000, 708000), ("숙제 해야지", 850000, 853000)]),
                      env([("Crying, sobbing", 704000, 710000, 0.7), ("Screaming", 860000, 862000, 0.4)]), res(speech=["싫어 싫어"]))
@@ -136,7 +135,6 @@ class HighlightTest(unittest.TestCase):
         self.assertEqual(out["highlight"]["startOffsetMs"], CE - 10000)
         self.assertEqual(out["highlight"]["endOffsetMs"], CE)
 
-    # ---- 잘못되거나 어긋난 입력 ----
     def test_anchor_outside_clip_is_ignored(self):
         out = select(trans([]), env([("Screaming", 950000, 952000, 0.9)]), res(insufficient=True))
         self.assertEqual(out["status"], "FALLBACK_BEFORE_DETECTION")
@@ -170,7 +168,6 @@ class HighlightTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             select(None, None, None, 900000, 900000)
 
-    # ---- 빠진 경우 ----
     def test_clip_shorter_than_tail(self):
         out = select(trans([], cs=890000, ce=896000), env([], cs=890000, ce=896000), res(insufficient=True))
         self.assertEqual(out["status"], "FALLBACK_BEFORE_DETECTION")
@@ -250,6 +247,48 @@ class CliTest(unittest.TestCase):
                            capture_output=True, timeout=30)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(json.loads(p.stdout)["status"], "OK")
+
+    def test_spring_adapter_selects_sound_without_situation_summary(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        script = Path(__file__).with_name("highlight_pipeline.py")
+        with TemporaryDirectory() as directory:
+            data = Path(directory) / "input.json"
+            output = Path(directory) / "result.json"
+            payload = self.payload(
+                environmentalAudio=env([("Screaming", 880000, 884000, 0.8)]),
+                result=res(speech=["하지마"]),
+            )
+            data.write_text(json.dumps(payload), encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(script), "--mode", "HIGHLIGHT", "--model", "highlight-v1",
+                 "--event-id", "17", "--input", str(data), "--output", str(output)],
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["eventId"], "17")
+        self.assertEqual(result["status"], "OK")
+        self.assertEqual(result["highlight"]["startOffsetMs"], 878000)
+        self.assertIn("SOUND_CANDIDATE", types(result))
+        self.assertNotIn("EVIDENCE_SPEECH", types(result))
+
+    def test_spring_adapter_uses_situation_evidence_when_provided(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            data = Path(directory) / "input.json"
+            output = Path(directory) / "result.json"
+            payload = self.payload(situation=res(speech=["하지마"]))
+            data.write_text(json.dumps(payload), encoding="utf-8")
+            subprocess.run([sys.executable, str(Path(__file__).with_name("highlight_pipeline.py")),
+                            "--mode", "HIGHLIGHT", "--model", "highlight-v1", "--event-id", "17",
+                            "--input", str(data), "--output", str(output)], check=True, timeout=30)
+            result = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "OK")
+        self.assertIn("EVIDENCE_SPEECH", types(result))
 
 
 if __name__ == "__main__":

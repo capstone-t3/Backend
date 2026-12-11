@@ -60,6 +60,3 @@ python tests/test_local.py                 # 서버 없이: 단계 전환, 저�
 python tests/test_client.py [서버주소]       # 서버를 켠 뒤: golden 10건 + 경로 + 오류
 ```
 가상 윈도우로 연결이 맞게 동작하는지만 본다. 성능 검증이 아니다.
-
-## 6. 안드로이드
-`android/AiClient.kt` 참고. 처음 연결 확인은 `classify`로, 전체 흐름은 `predict`로.

@@ -129,6 +129,28 @@ public class EventAiStore {
     }
 
     @Transactional
+    public Optional<Job> beginAutomaticDraft(Long eventId) {
+        ObservationEvent event = event(eventId, true);
+        event.requireDistressConfirmation();
+        if (event.getIncidentInput() == null || event.getIncidentInput().getStatus() != EventAiRecord.Status.COMPLETED)
+            throw conflict("녹음 분석이 끝난 뒤 상황 초안을 만들 수 있습니다.");
+        var latest = event.getLatestAiAttempt();
+        if (event.getCurrentSituation() != null || event.getGuardianContext() != null
+                || latest != null && latest.getStatus() == EventAiRecord.Status.PROCESSING)
+            return Optional.empty();
+        return Optional.of(begin(eventId, AiInputKind.GUARDIAN_TEXT, null, null, null));
+    }
+
+    @Transactional
+    public Job beginFromRecording(Long eventId) {
+        ObservationEvent event = event(eventId, true);
+        if (event.getIncidentInput() == null || event.getIncidentInput().getStatus() != EventAiRecord.Status.COMPLETED
+                || event.getCurrentSituation() != null || event.getGuardianContext() != null)
+            throw conflict("녹음 분석을 완료하고 보호자 설명이나 상황 초안이 없는 사건에서 사용할 수 있습니다.");
+        return begin(eventId, AiInputKind.GUARDIAN_TEXT, null, null, null);
+    }
+
+    @Transactional
     public void transcribed(Long recordId, JsonNode transcription) {
         EventAiRecord record = active(recordId);
         Long sessionId = record.getKind() == AiInputKind.INCIDENT_AUDIO ? record.getEvent().getSession().getId() : null;
@@ -206,12 +228,58 @@ public class EventAiStore {
     }
 
     @Transactional
+    public Job prepareHighlight(Long recordId) {
+        EventAiRecord record = active(recordId);
+        record.awaitHighlight();
+        return job(record);
+    }
+
+    @Transactional
+    public void completeHighlight(Long recordId, JsonNode result) {
+        EventAiRecord record = active(recordId);
+        record.completeHighlight(result);
+        record.getEvent().awaitGuardianContext();
+    }
+
+    @Transactional
     public void completeSituation(Long recordId, JsonNode result) {
+        completeSituation(recordId, result, null);
+    }
+
+    @Transactional
+    public void completeSituation(Long recordId, JsonNode result, JsonNode highlight) {
         EventAiRecord record = active(recordId);
         Job job = job(record);
         AiValidation.situation(result, job.incidentTranscript(), job.guardianContext(), job.environmentalAudio());
         record.completeSituation(result);
         record.getEvent().applySituation(record);
+        if (highlight != null) record.getEvent().getIncidentInput().refreshHighlight(highlight);
+    }
+
+    @Transactional(readOnly = true)
+    public Job highlightJob(Long eventId) {
+        EventAiRecord incident = event(eventId, false).getIncidentInput();
+        return incident != null && incident.getStatus() == EventAiRecord.Status.COMPLETED
+                && "HIGHLIGHT".equals(incident.getStage()) ? job(incident) : null;
+    }
+
+    @Transactional(readOnly = true)
+    public HighlightRevision highlightRevision(Long eventId) {
+        ObservationEvent event = event(eventId, false);
+        Job recording = highlightJob(eventId);
+        EventAiRecord situation = event.getCurrentSituation();
+        if (recording == null || situation == null || !Objects.equals(situation.getContextVersion(), event.contextVersion()))
+            throw conflict("현재 상황 초안과 완료된 하이라이트가 필요합니다.");
+        return new HighlightRevision(recording, situation.getId(), JSON.readTree(situation.getResultJson()));
+    }
+
+    @Transactional
+    public void refreshHighlight(HighlightRevision revision, JsonNode result) {
+        ObservationEvent event = event(revision.recording().eventId(), true);
+        var current = highlightRevision(event.getId());
+        if (!current.recording().id().equals(revision.recording().id()) || !current.situationId().equals(revision.situationId()))
+            throw conflict("하이라이트 계산 중 녹음 또는 상황이 변경되었습니다.");
+        event.getIncidentInput().refreshHighlight(result);
     }
 
     @Transactional
@@ -251,8 +319,11 @@ public class EventAiStore {
         EventAiRecord incident = event.getIncidentInput();
         JsonNode transcript = incident == null || incident.getTranscriptionJson() == null ? null : JSON.readTree(incident.getTranscriptionJson());
         JsonNode environmental = incident == null || incident.getEnvironmentalAudioJson() == null ? null : JSON.readTree(incident.getEnvironmentalAudioJson());
+        Long declaredEnd = record.getRecordingEndedAt() == null ? null :
+                Duration.between(event.getSession().getStartedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS),
+                        record.getRecordingEndedAt()).toMillis();
         return new Job(record.getId(), event.getId(), event.getSession().getId(), record.getKind(),
-                record.getStoredFilename(), record.getClipStartOffsetMs(), transcript, event.getGuardianContext(), environmental);
+                record.getStoredFilename(), record.getClipStartOffsetMs(), transcript, event.getGuardianContext(), environmental, declaredEnd);
     }
 
     private ObservationEvent event(Long id, boolean lock) {
@@ -266,6 +337,8 @@ public class EventAiStore {
             throw conflict("안내 생성 중에는 상황을 변경할 수 없습니다.");
     }
     public record Job(Long id, Long eventId, Long sessionId, AiInputKind kind, String filename,
-                      Long offset, JsonNode incidentTranscript, String guardianContext, JsonNode environmentalAudio) { }
+                      Long offset, JsonNode incidentTranscript, String guardianContext, JsonNode environmentalAudio,
+                      Long declaredClipEnd) { }
     public record StoredRecording(Long id, boolean created) { }
+    public record HighlightRevision(Job recording, Long situationId, JsonNode situation) { }
 }

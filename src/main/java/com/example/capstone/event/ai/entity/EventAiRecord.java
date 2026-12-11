@@ -141,6 +141,14 @@ public class EventAiRecord {
     }
     public void recordSituationInput(JsonNode input) { situationInputJson = input.toString(); }
     public void awaitEnvironment() { stage = "ENVIRONMENT"; }
+    public void awaitHighlight() { stage = "HIGHLIGHT"; }
+
+    public void completeHighlight(JsonNode result) {
+        refreshHighlight(result);
+        completed();
+    }
+
+    public void refreshHighlight(JsonNode result) { resultJson = result.toString(); }
 
     public void completeSituation(JsonNode result) {
         resultJson = result.toString();

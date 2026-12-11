@@ -123,18 +123,48 @@ class StoredIncidentRecordingTests {
         assertEquals(EventAiRecord.Status.QUEUED, event.getIncidentInput().getStatus());
         verifyNoInteractions(client, environment);
         TestTransaction.flagForCommit(); TestTransaction.end();
+        CountDownLatch sttStarted = new CountDownLatch(1);
+        CountDownLatch yamnetStarted = new CountDownLatch(1);
+        doAnswer(call -> {
+            sttStarted.countDown();
+            assertTrue(yamnetStarted.await(3, TimeUnit.SECONDS), "YAMNet must start while STT is running");
+            return AiTestSupport.transcription(call.getArgument(1), call.getArgument(3), "더 할래");
+        }).when(client).transcribe(eq(id), anyLong(), any(), anyLong());
         doAnswer(call -> {
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+            yamnetStarted.countDown();
+            assertTrue(sttStarted.await(3, TimeUnit.SECONDS), "STT must start while YAMNet is running");
             return AiTestSupport.environmental(call.getArgument(1), call.getArgument(3), EnvironmentalAudioValidation.sha256(call.getArgument(2)));
         }).when(environment).analyze(eq(id), anyLong(), any(), anyLong());
         worker.processNext();
         worker.processNext();
         mvc.perform(get("/events/{id}", id)).andExpect(jsonPath("$.incidentAudio.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.incidentAudio.audioHighlight.highlight.startOffsetMs").value(120000))
+                .andExpect(jsonPath("$.incidentAudio.audioHighlight.highlight.reasons[0].type").value("BEFORE_DETECTION"))
+                .andExpect(jsonPath("$.situation").doesNotExist())
                 .andExpect(jsonPath("$.incidentAudio.processingStartedAt").isNotEmpty())
                 .andExpect(jsonPath("$.status").value("AWAITING_CONFIRMATION"));
         verify(environment, times(1)).analyze(eq(id), anyLong(), any(), eq(120000L));
         verify(client, times(1)).transcribe(eq(id), anyLong(), any(), eq(120000L));
+        verify(client, never()).inferSituation(anyLong(), any(), any(), any());
         assertTrue(store.claimQueuedRecording(recordingId).isEmpty());
+        TestTransaction.start();
+    }
+
+    @Test void automaticDraftClaimCannotDuplicateOrReplaceGuardianCorrection() throws Exception {
+        ObservationEvent event = event(420);
+        Long id = event.getId();
+        upload(event);
+        confirm(id, "DISTRESS_CONFIRMED");
+        TestTransaction.flagForCommit(); TestTransaction.end();
+        worker.processNext();
+
+        var draft = store.beginAutomaticDraft(id).orElseThrow();
+        assertTrue(store.beginAutomaticDraft(id).isEmpty());
+        store.fail(draft.id(), "AI_PROCESS_FAILED");
+        situations.supplementText(id, "정리 방송이 나온 뒤 귀를 막았어요");
+        assertTrue(store.beginAutomaticDraft(id).isEmpty());
+        verify(client, times(1)).inferSituation(eq(id), any(), eq("정리 방송이 나온 뒤 귀를 막았어요"), any());
         TestTransaction.start();
     }
 

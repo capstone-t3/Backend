@@ -84,33 +84,34 @@ class EnvironmentalAudioTests {
                 .andExpect(status().isCreated());
     }
 
-    @Test void sameSourceFileAndTimelineArePreservedAndPassedToLlmOutsideTransactions() throws Exception {
+    @Test void sameSourceFileAndTimelineArePreservedOutsideTransactions() throws Exception {
         var event = event(InitialConfirmation.DISTRESS_CONFIRMED);
         Long id = event.getId();
         Long sessionId = event.getSession().getId();
         TestTransaction.flagForCommit(); TestTransaction.end();
-        AtomicReference<Path> original = new AtomicReference<>();
+        AtomicReference<Path> environmentalSource = new AtomicReference<>();
+        AtomicReference<Path> sttSource = new AtomicReference<>();
         doAnswer(call -> {
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-            original.set(call.getArgument(2));
-            return AiTestSupport.environmental(sessionId, 30000, EnvironmentalAudioValidation.sha256(original.get()));
+            Path audioPath = call.getArgument(2);
+            environmentalSource.set(audioPath);
+            return AiTestSupport.environmental(sessionId, 30000, EnvironmentalAudioValidation.sha256(audioPath));
         }).when(analyzer).analyze(eq(id), eq(sessionId), any(), eq(30000L));
         when(client.transcribe(eq(id), eq(sessionId), any(), eq(30000L))).thenAnswer(call -> {
-            assertEquals(original.get(), call.getArgument(2));
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+            sttSource.set(call.getArgument(2));
             return AiTestSupport.transcription(sessionId, 30000, "더 할래");
         });
-        doAnswer(call -> {
-            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-            JsonNode environment = call.getArgument(3);
-            assertEquals("ANALYZED", environment.path("status").asString());
-            return AiTestSupport.situation("소리 후보와 함께 관찰된 발화", "Whistling", "ENVIRONMENTAL_AUDIO");
-        }).when(client).inferSituation(eq(id), any(), isNull(), any());
         upload(id);
+        assertNotNull(environmentalSource.get());
+        assertEquals(environmentalSource.get(), sttSource.get());
         mvc.perform(get("/events/{id}/audio/environment", id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.candidates[0].startOffsetMs").value(30000))
                 .andExpect(jsonPath("$.scoreMeaning").value("MODEL_ACTIVATION_NOT_PROBABILITY"));
         mvc.perform(get("/events/{id}", id)).andExpect(jsonPath("$.incidentAudio.transcription.segments[0].speaker").value("UNKNOWN"))
-                .andExpect(jsonPath("$.situation.situationInput.environmentalAudio.candidates[0].className").value("Whistling"));
+                .andExpect(jsonPath("$.incidentAudio.environmentalAudio.candidates[0].className").value("Whistling"))
+                .andExpect(jsonPath("$.incidentAudio.audioHighlight.status").value("FALLBACK_BEFORE_DETECTION"));
+        verify(client, never()).inferSituation(eq(id), any(), any(), any());
         TestTransaction.start();
         assertNotNull(em.find(ObservationEvent.class, id).getIncidentInput().getEnvironmentalAudioJson());
     }
@@ -133,7 +134,7 @@ class EnvironmentalAudioTests {
                     .andExpect(jsonPath("$.failureCode").isNotEmpty()).andExpect(jsonPath("$.candidates").isEmpty());
             assertNotNull(event.getIncidentInput().getTranscriptionJson());
             assertEquals(EventAiRecord.Status.COMPLETED, event.getIncidentInput().getStatus());
-            verify(client).inferSituation(eq(id), any(), isNull(), argThat(value -> "FAILED".equals(value.path("status").asString())));
+            verify(client, never()).inferSituation(eq(id), any(), any(), any());
         }
     }
 
@@ -186,17 +187,17 @@ class EnvironmentalAudioTests {
         TestTransaction.start();
     }
 
-    @Test void environmentalRetryReusesSttPreservesFailureAndRequiresNewSituationConfirmation() throws Exception {
+    @Test void environmentalRetryReusesSttAndRefreshesHighlight() throws Exception {
         var event = event(InitialConfirmation.DISTRESS_CONFIRMED);
         Long id = event.getId();
         doReturn(EnvironmentalAudioValidation.failed("MODEL_UNAVAILABLE")).when(analyzer).analyze(eq(id), anyLong(), any(), anyLong());
         upload(id);
         Long oldId = event.getIncidentInput().getId();
-        situations.confirm(id, event.getCurrentSituation().getId(), true);
         doAnswer(call -> AiTestSupport.environmental(call.getArgument(1), call.getArgument(3),
                 EnvironmentalAudioValidation.sha256(call.getArgument(2)))).when(analyzer).analyze(eq(id), anyLong(), any(), anyLong());
         mvc.perform(post("/events/{id}/audio/environment/retry", id)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.situation.confirmation").value("PENDING"));
+                .andExpect(jsonPath("$.incidentAudio.audioHighlight.status").value("FALLBACK_BEFORE_DETECTION"))
+                .andExpect(jsonPath("$.situation").doesNotExist());
         assertNotEquals(oldId, event.getIncidentInput().getId());
         assertTrue(records.findById(oldId).orElseThrow().getEnvironmentalAudioJson().contains("MODEL_UNAVAILABLE"));
         verify(client, times(1)).transcribe(eq(id), anyLong(), any(), anyLong());
@@ -237,9 +238,11 @@ class EnvironmentalAudioTests {
 
     @Test void llmCannotInventSoundOrCiteFailureAsObservedEnvironment() throws Exception {
         Long id = event(InitialConfirmation.DISTRESS_CONFIRMED).getId();
+        upload(id);
         doReturn(AiTestSupport.situation("잘못된 후보", "Screaming", "ENVIRONMENTAL_AUDIO"))
-                .when(client).inferSituation(eq(id), any(), isNull(), any());
-        mvc.perform(multipart("/events/{id}/audio", id).file(audio()).param("clipStartOffsetMs", "30000"))
+                .when(client).inferSituation(eq(id), any(), eq("보호자 설명"), any());
+        mvc.perform(patch("/events/{id}/context", id).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guardianContext\":\"보호자 설명\"}"))
                 .andExpect(status().isBadGateway());
         assertNotNull(em.find(ObservationEvent.class, id).getIncidentInput().getTranscriptionJson());
         assertEquals(EventAiRecord.Status.FAILED, em.find(ObservationEvent.class, id).getLatestAiAttempt().getStatus());

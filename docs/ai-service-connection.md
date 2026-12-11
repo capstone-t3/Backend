@@ -15,14 +15,17 @@ Python 환경에 `ai_service/requirements.txt`와 `replay/requirements.txt`를 �
 
 ```powershell
 python -m uvicorn --app-dir ai_service server:app --host 127.0.0.1 --port 8000 --workers 1
-python replay/model_worker.py --redis-url redis://localhost:6379/0 --backend-url http://127.0.0.1:8080 --ai-url http://127.0.0.1:8000 --model-version integrated-updated-v1 --event-policy record
+python replay/model_worker.py --redis-url redis://localhost:6379/0 --backend-url http://127.0.0.1:8080 --ai-url http://127.0.0.1:8000 --model-version integrated-updated-v1 --event-policy alert
 ```
 
 워치 대신 센서 구간을 재생하려면 활성 관찰 세션 ID를 사용해
 `python replay/replay.py --observation-session-id <ID> --seconds 60`을 실행한다.
 녹음 요청은 모델 플래그를 통과한 윈도우에서 생성되며, 실제 녹음 확보에는 페어링된 워치와 스마트폰 시연 앱이 필요하다.
 
-- 사건 생성 기준을 `record` 또는 `alert`로 지정한다. 예시의 `record`는 기존 모델의 녹음 플래그에 맞췄다.
+- 같은 관찰·센서 스트림에서 점수 0.8 이상인 60초 윈도우가 두 개 연속일 때만 사건을 만든다.
+  관찰 시작 후 180초가 되기 전에는 사건을 만들지 않는다. 보류 기간의 윈도우는 연속 조건을 계산할 때 사용한다.
+  점수가 낮아지거나 배치가 끊기기 전까지 같은 연속 구간에서 사건은 한 번만 생성한다.
+  `record`는 사건 생성에 사용하지 않으며 워치 녹음 버퍼는 관찰 동안 계속 유지한다.
 - 사건의 기준 시각은 관찰 세션 기준 60초 윈도우 끝이다. 배치가 끊기면 다음 연속 구간에서 다시 모은다.
 - Redis 워커는 하나만 실행한다. 재시작 시 Redis에 보존된 배치에서 윈도우를 재구성한다. 모델의 `request_id`와 Spring의 `resultId`가 재처리 중 기준선 중복 갱신과 사건 중복 생성을 막는다.
 - ACC는 원시 단위의 3축 크기를 사용하고, ACC·EDA 표준편차는 표본 기준, EDA 기울기는 초 기준으로 계산한다. BVP는 SciPy 대역 통과 필터와 피크 간격을 사용한다. 유효 IBI가 70% 이상이고 10개 이상일 때만 HR을 전달한다. 학습 당시 특징 추출 원본이 없어 전처리 일치 여부는 확인이 필요하다.

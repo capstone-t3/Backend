@@ -68,3 +68,21 @@ applicability.assessments(sourceType/referenceId/applicable/reason)는 생성 �
 
 참고: [OpenAI 전사 API](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create),
 [WebRTC VAD 입력 규격](https://pypi.org/project/webrtcvad-wheels/2.0.14/).
+## 사건 녹음 분석의 병렬 실행과 YAMNet 워커
+
+Spring은 저장된 같은 녹음에서 STT와 YAMNet을 병렬로 시작한다. 하이라이트 계산은
+두 결과가 준비된 뒤 시작한다. STT가 실패해도 환경음 결과를 저장하며, 재시도
+시 이미 저장된 결과를 활용한다.
+
+배포 시 Spring과 같은 작업 디렉터리 및 오디오 저장 경로로 YAMNet의 기존
+Python 인터프리터에서 `audio-analysis/yamnet_service.py --port 8101`을
+상시 실행한다. 모델 로드 후 `http://127.0.0.1:8101/health`가 200을 반환하면
+Spring에 `YAMNET_WORKER_URL=http://127.0.0.1:8101`을 설정한다. URL 미설정
+또는 연결 실패 시 기존 CLI 분석 경로를 사용한다. 워커는 업로드된 사건 녹음
+디렉터리에서 저장 파일명으로만 읽으며 루프백에 바인딩한다.
+
+상황 초안에 보내는 전사문은 한 번만 전달한다. 환경음 상태와 클래스별 최고
+점수만 전달하고, 원본 타임스탬프와 상세 후보는 분석 기록에 보존한다.
+녹음 분석 응답의 `fullRecording`은 앱에 저장된 원본 전체를 재생할 때 사용하는
+세션 기준 시작·끝 시간이다. 하이라이트를 재생할 때도 동일한 원본 파일을 사용한다.
+상세 `environmentalAudio.candidates`는 시간 구간별 환경음 후보를 담는다.

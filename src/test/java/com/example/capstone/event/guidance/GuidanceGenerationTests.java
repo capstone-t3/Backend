@@ -64,6 +64,7 @@ class GuidanceGenerationTests {
 
     ObservationEvent event(boolean confirmed) {
         Child child = Child.builder().nickname("테스트").age(7).speechLevel("짧은 문장")
+                .communicationMethods(List.of("가리키기")).discomfortSignals(List.of("귀 막음"))
                 .activities(List.of("블록")).stimuli(List.of("큰 소리"))
                 .avoidMethods(List.of(AvoidMethod.builder().method("재촉하기").reason("불편해함").build()))
                 .supportMethods(List.of(SupportMethod.builder().method("충분히 기다리기")
@@ -94,15 +95,129 @@ class GuidanceGenerationTests {
             """);
     }
 
+    @Test void profileGuidanceCanBeSavedWithoutExternalCitations() {
+        var event = event(true);
+        event.getSession().getChild().updateBehaviorTypes(
+                List.of(com.example.capstone.child.entity.BehaviorType.SENSORY_SEEKING));
+        var draft = ready();
+        draft.put("guidanceBasis", "PROFILE");
+        draft.putArray("evidence");
+        var candidate = (ObjectNode) draft.path("candidates").get(0);
+        candidate.putArray("sources");
+        candidate.putArray("profileReferences").add("behaviorTypes:0");
+        when(generator.generate(eq(event.getId()), any())).thenReturn(draft);
+
+        var response = service.generate(event.getId());
+
+        assertEquals("READY", response.getStatus().name());
+        assertTrue(response.getCandidates().get(0).getSources().isEmpty());
+    }
+
+    @Test void actionPlanIsSavedAndReturnedWithExistingCandidate() throws Exception {
+        Long id = event(true).getId();
+        var draft = ready();
+        var candidate = (ObjectNode) draft.path("candidates").get(0);
+        var steps = candidate.putArray("actions").add("정리 상자를 가리킵니다.").add("아이가 응답할 때까지 기다립니다.");
+        candidate.put("say", "정리할까?");
+        var plan = draft.putObject("actionPlan").put("situationSummary", "활동 전환 상황")
+                .putNull("possibleCause").put("say", "정리할까?").putNull("confirmationQuestion");
+        plan.set("actions", steps.deepCopy());
+        when(generator.generate(eq(id), any())).thenReturn(draft);
+        service.generate(id);
+        em.flush();
+        em.clear();
+
+        mvc.perform(get("/events/{id}/guidance", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.actionPlan.situationSummary").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.actionPlan.primaryInstruction").value("정리 상자를 가리킵니다."))
+                .andExpect(jsonPath("$.actionPlan.actions[0]").value("정리 상자를 가리킵니다."))
+                .andExpect(jsonPath("$.actionPlan.say").value("정리할까?"))
+                .andExpect(jsonPath("$.candidates[0].sources[0].referenceId").value("WHO_1"));
+    }
+
+    @Test void storedGuidanceHidesInternalActionPlaceholder() throws Exception {
+        Long id = event(true).getId();
+        var draft = ready();
+        var candidate = (ObjectNode) draft.path("candidates").get(0);
+        candidate.put("description", "1. 곁에 머뭅니다.\n2. 헤드셋을 건넵니다.\n3. PREPARE");
+        var steps = candidate.putArray("actions").add("곁에 머뭅니다.").add("헤드셋을 건넵니다.").add("PREPARE");
+        candidate.putNull("say");
+        draft.putObject("actionPlan").put("situationSummary", "활동 전환 상황").putNull("possibleCause")
+                .putNull("say").putNull("confirmationQuestion").set("actions", steps.deepCopy());
+        when(generator.generate(eq(id), any())).thenReturn(draft);
+        service.generate(id);
+        em.flush();
+        em.clear();
+
+        mvc.perform(get("/events/{id}/guidance", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.actionPlan.actions.length()").value(2))
+                .andExpect(jsonPath("$.candidates[0].description").value("1. 곁에 머뭅니다.\n2. 헤드셋을 건넵니다."));
+    }
+
+    @Test void clarificationDoesNotOfferCompetingGenericActions() throws Exception {
+        Long id = event(true).getId();
+        String question = "직전에 큰 소리가 났나요, 아니면 아이가 원하는 것을 가리켰나요?";
+        var draft = ready().put("status", "WITHHELD").put("withheldReason", "직전 상황을 확인해 주세요.");
+        draft.putArray("candidates");
+        draft.putArray("questions").add(question);
+        draft.putObject("actionPlan").put("situationSummary", "활동 전환 상황").putNull("possibleCause")
+                .putNull("say").put("confirmationQuestion", question).putArray("actions");
+        when(generator.generate(eq(id), any())).thenReturn(draft);
+        service.generate(id);
+        em.flush();
+        em.clear();
+
+        mvc.perform(get("/events/{id}/guidance", id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.actionPlan.primaryInstruction").value(question))
+                .andExpect(jsonPath("$.actionPlan.confirmationQuestion").value(question))
+                .andExpect(jsonPath("$.actionPlan.actions").isEmpty())
+                .andExpect(jsonPath("$.basicSupport").doesNotExist());
+    }
+
+    @Test void directRequestPlanCanBeSavedWithoutCitations() {
+        Long id = event(true).getId();
+        var draft = ready().put("guidanceBasis", "OBSERVATION");
+        draft.putArray("evidence");
+        draft.putObject("situationAssessment").put("priority", "EXPRESSED_REQUEST")
+                .put("evidenceQuote", "아이가 더 하고 싶다고 말했어요");
+        var candidate = (ObjectNode) draft.path("candidates").get(0);
+        candidate.putArray("sources");
+        var steps = candidate.putArray("actions").add("아이가 무엇을 더 하고 싶은지 확인합니다.")
+                .add("지금 더 할 수 있는지 짧게 알려 줍니다.");
+        candidate.put("say", "더 하고 싶어?");
+        var plan = draft.putObject("actionPlan").put("situationSummary", "활동 전환 상황")
+                .putNull("possibleCause").put("say", "더 하고 싶어?").putNull("confirmationQuestion");
+        plan.set("actions", steps.deepCopy());
+        when(generator.generate(eq(id), any())).thenReturn(draft);
+
+        var response = service.generate(id);
+
+        assertEquals(GuidanceStatus.READY, response.getStatus());
+        assertTrue(response.getCandidates().get(0).getSources().isEmpty());
+        assertEquals(steps.get(0).asString(), response.getActionPlan().getPrimaryInstruction());
+    }
+
     @Test void postSnapshotsProfileAndSourcesAndGetNeverGenerates() throws Exception {
         Long id = event(true).getId();
         TestTransaction.flagForCommit(); TestTransaction.end();
         when(generator.generate(eq(id), any())).thenAnswer(call -> {
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
             JsonNode input = call.getArgument(1);
+            var profile = input.path("childProfile");
+            assertEquals("짧은 문장", profile.path("speechLevel").asString());
+            assertEquals("가리키기", profile.path("communicationMethods").get(0).asString());
+            assertEquals("귀 막음", profile.path("discomfortSignals").get(0).asString());
+            assertEquals("블록", profile.path("activities").get(0).asString());
+            assertEquals("큰 소리", profile.path("stimuli").get(0).asString());
             assertEquals("재촉하기", input.path("childProfile").path("avoidMethods").get(0).path("method").asString());
+            assertEquals("불편해함", profile.path("avoidMethods").get(0).path("reason").asString());
             assertEquals(1, input.path("expertInstructions").size());
             assertEquals("활동 전환 시", input.path("expertInstructions").get(0).path("applicableSituation").asString());
+            assertEquals("충분히 기다리기", input.path("expertInstructions").get(0).path("method").asString());
+            assertEquals("일반 선호 방법", profile.path("supportMethods").get(1).path("method").asString());
+            assertEquals("활동 전환 중 아이가 더 하고 싶다고 말했어요",
+                    input.path("confirmedSituation").path("guardianContext").asString());
             assertTrue(input.path("environmentalAudio").isNull());
             return ready();
         });
@@ -121,6 +236,27 @@ class GuidanceGenerationTests {
         assertTrue(run.getInputJson().contains("충분히 기다리기"));
         assertTrue(run.getResultJson().contains("translation_draft"));
         assertEquals(EventStatus.GUIDANCE_READY, em.find(ObservationEvent.class, id).getStatus());
+    }
+
+    @Test void ratingIsUpdatedOnceAndOnlySharedWithLaterEventsForTheSameChild() throws Exception {
+        var first = event(true);
+        var shown = service.generate(first.getId(), false).getCandidates().get(0);
+        for (String outcome : List.of("DID_NOT_HELP", "HELPED", "HELPED")) {
+            mvc.perform(put("/events/{id}/guidance/candidates/{candidateId}/rating", first.getId(), shown.getId())
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"outcome\":\"" + outcome + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.score").value("HELPED".equals(outcome) ? 1 : -1));
+        }
+        var later = ObservationEvent.detect(first.getSession(), Instant.now());
+        em.persist(later);
+        later.confirmInitially(InitialConfirmation.DISTRESS_CONFIRMED);
+        situations.supplementText(later.getId(), "놀이를 끝낼 때 힘들어했어요");
+        situations.confirm(later.getId(), later.getCurrentSituation().getId(), true);
+        var history = store.begin(later.getId()).input().path("responseHistory");
+        assertEquals(1, history.size());
+        assertEquals(1, history.get(0).path("score").asInt());
+        assertEquals(shown.getTitle(), history.get(0).path("title").asString());
+        assertTrue(store.begin(event(true).getId()).input().path("responseHistory").isEmpty());
     }
 
     @Test void initialChoicesAndMissingSituationBlockBeforeGenerator() throws Exception {
@@ -195,6 +331,7 @@ class GuidanceGenerationTests {
         when(generator.generate(eq(id), any())).thenReturn(withheld);
         mvc.perform(post("/events/{id}/guidance", id)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("WITHHELD"))
+                .andExpect(jsonPath("$.basicSupport.actions[0]").isNotEmpty())
                 .andExpect(jsonPath("$.candidates").isEmpty()).andExpect(jsonPath("$.questions[0]").isNotEmpty());
         assertEquals(EventStatus.GUIDANCE_WITHHELD, em.find(ObservationEvent.class, id).getStatus());
         assertEquals(GuidanceGeneration.Status.COMPLETED, store.latest(id).status());

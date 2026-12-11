@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 import java.time.Instant;
+import java.util.Objects;
 
 @Getter
 @AllArgsConstructor
@@ -36,20 +37,25 @@ public class EventDetailResponse {
     }
 
     public static EventDetailResponse from(ObservationEvent event, GuidanceResponse guidance) {
+        var currentSituation = event.getCurrentSituation();
+        if (currentSituation != null && !Objects.equals(currentSituation.getContextVersion(), event.contextVersion())) {
+            currentSituation = null;
+        }
+        AiRecordResponse situation = AiRecordResponse.from(currentSituation, event.contextVersion());
         return new EventDetailResponse(
                 event.getId(),
                 event.getSession().getId(),
                 event.getSession().getChild().getId(),
                 event.getDetectedAt(),
                 event.getStatus(),
-                event.getSummary(),
+                situation == null ? event.getSummary() : situation.getTitle(),
                 event.getActualResponse(),
                 event.getOutcome(),
                 event.getGuardianContext(),
                 event.getInitialConfirmation(),
                 event.getInitiallyConfirmedAt(),
                 AiRecordResponse.from(event.getIncidentInput(), event.contextVersion()),
-                AiRecordResponse.from(event.getCurrentSituation(), event.contextVersion()),
+                situation,
                 AiRecordResponse.from(event.getLatestAiAttempt(), event.contextVersion()),
                 guidance
         );

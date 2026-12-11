@@ -20,7 +20,6 @@ import lombok.Setter;
 @NoArgsConstructor
 public class SensorBatchRequest {
 
-    // 누구의 데이터인지
     @NotBlank
     @Size(max = 255)
     private String subjectId;
@@ -52,16 +51,13 @@ public class SensorBatchRequest {
     @NotNull
     private Instant sentAt;
 
-    // BVP 원시값 목록
     @NotEmpty
     private List<@NotNull Double> bvp;
 
-    // X·Y·Z 가속도 값 목록
     @NotEmpty
     @Valid
     private List<@NotNull AccSample> acc;
 
-    // EDA 원시값 목록
     @NotEmpty
     private List<@NotNull Double> eda;
 

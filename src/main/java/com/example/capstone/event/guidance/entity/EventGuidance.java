@@ -46,6 +46,7 @@ public class EventGuidance {
     @Column(columnDefinition = "LONGTEXT") private String profileSnapshot;
     @Column(columnDefinition = "TEXT") private String situationSummary;
     @Column(columnDefinition = "TEXT") private String questionsJson;
+    @Column(columnDefinition = "TEXT") private String actionPlanJson;
     private java.time.Instant generatedAt;
 
     public void replaceWith(EventGuidance replacement) {
@@ -60,10 +61,11 @@ public class EventGuidance {
         }
     }
 
-    public void recordGeneration(String profile, String summary, String questions) {
+    public void recordGeneration(String profile, String summary, String questions, String actionPlan) {
         profileSnapshot = profile;
         situationSummary = summary;
         questionsJson = questions;
+        actionPlanJson = actionPlan;
         situationIdSnapshot = event.getCurrentSituation().getId();
         contextVersionSnapshot = event.contextVersion();
         generatedAt = java.time.Instant.now();

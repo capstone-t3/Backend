@@ -29,10 +29,17 @@ public class GuidanceCandidate {
     private String description;
 
     @Column(columnDefinition = "TEXT") private String applicableWhen;
+    @Column(length = 11) private String youtubeVideoId;
 
     public GuidanceCandidate(String title, String description, String applicableWhen, List<GuidanceSource> sources) {
         this(title, description, sources);
         this.applicableWhen = applicableWhen;
+    }
+
+    public GuidanceCandidate(String title, String description, String applicableWhen, List<GuidanceSource> sources,
+            String youtubeVideoId) {
+        this(title, description, applicableWhen, sources);
+        this.youtubeVideoId = youtubeVideoId;
     }
 
     void attachReplacement(EventGuidance guidance) { this.guidance = guidance; }
@@ -43,9 +50,22 @@ public class GuidanceCandidate {
     private List<GuidanceSource> sources = new ArrayList<>();
 
     public GuidanceCandidate(String title, String description, List<GuidanceSource> sources) {
+        this(title, description, sources, false);
+    }
+
+    public static GuidanceCandidate fromProfile(String title, String description, String applicableWhen,
+            String youtubeVideoId) {
+        var candidate = new GuidanceCandidate(title, description, List.of(), true);
+        candidate.applicableWhen = applicableWhen;
+        candidate.youtubeVideoId = youtubeVideoId;
+        return candidate;
+    }
+
+    private GuidanceCandidate(String title, String description, List<GuidanceSource> sources, boolean profileOnly) {
         if (title == null || title.isBlank() || title.length() > 500
                 || description == null || description.isBlank()
-                || sources == null || sources.isEmpty() || sources.stream().anyMatch(source -> source == null)) {
+                || sources == null || (!profileOnly && sources.isEmpty())
+                || sources.stream().anyMatch(source -> source == null)) {
             throw new IllegalArgumentException("대응 후보에는 제목, 설명 및 하나 이상의 근거 출처가 필요합니다.");
         }
         this.title = title;

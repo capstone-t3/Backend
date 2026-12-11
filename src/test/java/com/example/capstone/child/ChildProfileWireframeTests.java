@@ -115,6 +115,20 @@ class ChildProfileWireframeTests {
     }
 
     @Test
+    void persistsMultipleBehaviorTypesAndSupportsClearingThem() throws Exception {
+        Long id = create(",\"behaviorTypes\":[\"SENSORY_SEEKING\",\"ATTENTION\",\"ATTENTION\"]");
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get("/children/{id}", id)).andExpect(status().isOk())
+                .andExpect(content().json("{\"behaviorTypes\":[\"ATTENTION\",\"SENSORY_SEEKING\"]}"));
+        mvc.perform(patch("/children/{id}", id).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.behaviorTypes.length()").value(2));
+        mvc.perform(patch("/children/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"behaviorTypes\":[]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.behaviorTypes").isEmpty());
+    }
+
+    @Test
     void missingChildRetains404Behavior() throws Exception {
         mvc.perform(patch("/children/999999").contentType(MediaType.APPLICATION_JSON).content("{\"age\":6}"))
                 .andExpect(status().isNotFound());

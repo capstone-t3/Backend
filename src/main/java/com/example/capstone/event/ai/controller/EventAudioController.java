@@ -50,6 +50,18 @@ public class EventAudioController {
         return ResponseEntity.ok(events.getEvent(eventId));
     }
 
+    @PostMapping("/situation")
+    public ResponseEntity<EventDetailResponse> proposeFromRecording(@PathVariable("eventId") Long eventId) {
+        situations.proposeFromRecording(eventId);
+        return ResponseEntity.ok(events.getEvent(eventId));
+    }
+
+    @PostMapping("/highlight/refresh")
+    public ResponseEntity<AiRecordResponse> refreshHighlight(@PathVariable("eventId") Long eventId) {
+        situations.refreshHighlight(eventId);
+        return get(eventId);
+    }
+
     @GetMapping("/environment")
     public tools.jackson.databind.JsonNode environment(@PathVariable("eventId") Long eventId) {
         var incident = events.getEvent(eventId).getIncidentAudio();

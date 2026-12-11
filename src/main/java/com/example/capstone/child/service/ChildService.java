@@ -51,6 +51,7 @@ public class ChildService {
                 .avoidMethods(avoidMethods)
                 .build();
 
+        child.updateBehaviorTypes(request.getBehaviorTypes());
         Child savedChild = childRepository.save(child);
 
         return ChildCreateResponse.from(savedChild);
@@ -116,6 +117,7 @@ public class ChildService {
                 request.getDiscomfortSignals()
         );
 
+        child.updateBehaviorTypes(request.getBehaviorTypes());
         return ChildProfileResponse.from(child);
     }
 }

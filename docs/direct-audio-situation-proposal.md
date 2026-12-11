@@ -2,6 +2,34 @@
 
 이 문서는 변경 제안이다. 기존 STT·YAMNet 사건 분석 경로를 교체한 구현 완료 문서가 아니다.
 
+## 현재 사건 녹음 응답
+
+사건 녹음은 기존 STT·YAMNet을 실행한 다음 `audio-analysis/highlight.py`로 다시 들을 구간을 하나 선택한다.
+사건 녹음 처리 중에는 LLM 상황 요약을 호출하지 않는다. YAMNet 소리 후보를 구간 선택에 사용하고,
+STT 발화는 인접 맥락을 보여주는 데 사용한다. 후보가 없으면 실제 녹음 끝의 최대 10초를 반환한다.
+
+- `GET /events/{eventId}/audio` 응답의 `audioHighlight`에 `status`와 `highlight`가 들어간다.
+- 사건 상세에서는 같은 결과를 `incidentAudio.audioHighlight`에서 조회한다.
+- `highlight`에는 `startOffsetMs`, `endOffsetMs`, `reasons[]`가 들어간다. 오프셋은 관찰 세션 기준이다.
+  플레이어에서 사용할 녹음 기준 위치는 각 오프셋에서 `clipStartOffsetMs`를 뺀 값이다.
+- 내용에 대한 확인이 필요하면 기존 보호자 설명 등록·확인 경로를 사용한다. 하이라이트는 확인된 상황으로 저장되지 않는다.
+
+보호자 화면은 사건 상세의 `situation.guardianSummary`에서 `title`, `observed`,
+`confirmationQuestion` 순서로 표시한다. 값이 없는 질문은 숨긴다.
+보호자가 직접 입력한 설명은 사건의 `guardianContext`에 별도로 있다.
+근거를 펼치는 화면에서는 `situation.aiResult.evidence`를 읽고,
+상세 분석에서는 `incidentAudio.transcription`과 `incidentAudio.environmentalAudio`를 읽는다.
+하이라이트 안내는 `incidentAudio.audioHighlight.listeningPrompt`를 사용한다.
+기존 `title`과 `detail`도 보호자용 문장으로 반환하며 원본 분석 기록은 저장된 그대로 보존한다.
+
+보호자가 설명 입력을 건너뛰면 `POST /events/{eventId}/audio/situation`으로 완료된 녹음의
+전사와 환경음 근거에서 상황 초안을 요청할 수 있다. 본문은 필요 없다. 이 초안에도 기존
+`POST /events/{eventId}/context/confirmation` 확인이 필요하며 정보가 부족하면 승인할 수 없다.
+
+상황 초안을 저장할 때 검증된 인용을 사용해 기존 하이라이트를 다시 계산한다.
+이미 상황 초안이 있는 사건은 `POST /events/{eventId}/audio/highlight/refresh`로 저장된 근거를
+사용해 구간만 다시 계산할 수 있다. 이 요청은 전사, 환경음 분석, 상황 생성 및 대응 안내 생성을 다시 호출하지 않는다.
+
 ## 목표
 
 같은 사건 녹음을 STT·환경음 모델에 각각 보내는 대신 오디오 입력을 지원하는 모델로

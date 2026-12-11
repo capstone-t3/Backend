@@ -1,6 +1,8 @@
 package com.example.capstone.child.dto.request;
 
 import jakarta.validation.Valid;
+import com.example.capstone.child.entity.BehaviorType;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -28,6 +30,8 @@ public class ChildCreateRequest {
                     String> communicationMethods = new ArrayList<>();
 
     private String speechLevel;
+
+    private List<@NotNull BehaviorType> behaviorTypes = new ArrayList<>();
 
     private List<@NotBlank String> activities = new ArrayList<>();
 

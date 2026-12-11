@@ -32,7 +32,9 @@ def collect_evidence(chunks, selected_ids):
 
 
 class WhoRetriever:
-    def __init__(self, db_path=None):
+    rerank_batch_size = 1
+
+    def __init__(self, db_path=None, rerank_batch_size=1):
         import chromadb
         from sentence_transformers import SentenceTransformer, CrossEncoder
         path = Path(db_path) if db_path else Path(__file__).resolve().parent / "chroma_db"
@@ -48,6 +50,7 @@ class WhoRetriever:
             raise RuntimeError("WHO index is empty")
         self.embedder = SentenceTransformer("BAAI/bge-m3", device="cpu")
         self.reranker = CrossEncoder("BAAI/bge-reranker-v2-m3", device="cpu", max_length=1024)
+        self.rerank_batch_size = rerank_batch_size
 
     def search(self, query):
         if not query.strip() or len(self.embedder.tokenizer(query, truncation=False)["input_ids"]) > self.embedder.max_seq_length:
@@ -62,7 +65,7 @@ class WhoRetriever:
         for pair in pairs:
             if len(self.reranker.tokenizer(*pair, truncation=False)["input_ids"]) > 1024:
                 raise ValueError("retrieval pair exceeds token limit")
-        scores = self.reranker.predict(pairs, batch_size=1, show_progress_bar=False)
+        scores = self.reranker.predict(pairs, batch_size=self.rerank_batch_size, show_progress_bar=False)
         if any(not math.isfinite(float(x)) for x in scores):
             raise ValueError("invalid ranking score")
         order = sorted(range(len(ids)), key=lambda index: float(scores[index]), reverse=True)
@@ -73,3 +76,15 @@ class WhoRetriever:
     def retrieve(self, query):
         selected, ranking = self.search(query)
         return collect_evidence(self.chunks, selected), ranking
+
+    def additional_evidence(self, ranking, seen):
+        ids = [entry["chunkId"] for entry in ranking[3:10] if entry["chunkId"] not in seen]
+        # A missing dependency invalidates that candidate, not the other ranked documents.
+        additional = {}
+        for chunk_id in ids:
+            try:
+                for chunk in collect_evidence(self.chunks, [chunk_id]):
+                    additional[chunk["id"]] = chunk
+            except MissingEvidence:
+                continue
+        return list(additional.values())

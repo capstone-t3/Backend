@@ -147,6 +147,20 @@ def failed(code):
             "message": "환경음 분석을 사용할 수 없습니다. STT 전사문과 보호자 설명으로 상황을 확인해 주세요."}
 
 
+def analyze_request(path, session_id, offset_ms, *, model_loader=load_model):
+    try:
+        return analyze(path, session_id, offset_ms, model_loader=model_loader,
+                       threshold=float(os.environ.get("YAMNET_CANDIDATE_THRESHOLD", "0.2")),
+                       silence_dbfs=float(os.environ.get("YAMNET_SILENCE_DBFS", "-60")),
+                       max_seconds=int(os.environ.get("YAMNET_MAX_DURATION_SECONDS", "600")))
+    except AnalysisError as error:
+        return failed(error.code)
+    except ImportError:
+        return failed("DEPENDENCY_UNAVAILABLE")
+    except Exception:
+        return failed("ANALYSIS_FAILED")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audio", type=Path, required=True)
@@ -162,14 +176,8 @@ def main():
         parser.error("output must be a new file in an existing directory")
     try:
         data = json.loads(args.input.read_text(encoding="utf-8")) if args.input else {}
-        result = analyze(args.audio, data.get("sessionId", args.session_id), data.get("clipStartOffsetMs", args.clip_start_offset_ms),
-                         threshold=float(os.environ.get("YAMNET_CANDIDATE_THRESHOLD", "0.2")),
-                         silence_dbfs=float(os.environ.get("YAMNET_SILENCE_DBFS", "-60")),
-                         max_seconds=int(os.environ.get("YAMNET_MAX_DURATION_SECONDS", "600")))
-    except AnalysisError as error:
-        result = failed(error.code)
-    except ImportError:
-        result = failed("DEPENDENCY_UNAVAILABLE")
+        result = analyze_request(args.audio, data.get("sessionId", args.session_id),
+                                 data.get("clipStartOffsetMs", args.clip_start_offset_ms))
     except Exception:
         result = failed("ANALYSIS_FAILED")
     result.update(eventId=str(args.event_id), operation="ENVIRONMENT")

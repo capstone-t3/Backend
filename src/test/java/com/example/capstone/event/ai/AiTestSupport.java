@@ -16,6 +16,20 @@ import static org.mockito.Mockito.*;
 public class AiTestSupport {
     public static final JsonMapper JSON = JsonMapper.builder().build();
 
+    @Bean public IncidentHighlightSelector incidentHighlightSelector() {
+        IncidentHighlightSelector selector = mock(IncidentHighlightSelector.class);
+        when(selector.select(any())).thenAnswer(call -> highlight(call.<EventAiStore.Job>getArgument(0).offset()));
+        return selector;
+    }
+
+    static JsonNode highlight(long offset) {
+        var result = JSON.createObjectNode().put("status", "FALLBACK_BEFORE_DETECTION");
+        var clip = result.putObject("highlight").put("startOffsetMs", offset).put("endOffsetMs", offset + 3000);
+        clip.putArray("reasons").addObject().put("type", "BEFORE_DETECTION").put("label", "감지 직전")
+                .put("startOffsetMs", offset).put("endOffsetMs", offset + 3000);
+        return result;
+    }
+
     @Bean
     public EventAiClient eventAiClient() {
         EventAiClient client = mock(EventAiClient.class);

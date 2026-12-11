@@ -6,6 +6,7 @@ import logging
 import os
 import time
 import uuid
+from collections import OrderedDict
 from urllib import error, request
 
 from model_features import extract_features
@@ -13,6 +14,9 @@ from model_windows import RawWindowAssembler
 
 
 log = logging.getLogger(__name__)
+ALERT_SCORE = 0.8
+MIN_ALERT_WINDOWS = 2
+WARMUP_MS = 180_000
 
 
 def call_api(base, path, body=None, *, retry_statuses=()):
@@ -36,13 +40,13 @@ def call_api(base, path, body=None, *, retry_statuses=()):
 
 
 class ModelWorker:
-    def __init__(self, backend_url, ai_url, model_version, event_policy, api=call_api):
+    def __init__(self, backend_url, ai_url, model_version, api=call_api):
         self.backend_url = backend_url
         self.ai_url = ai_url
         self.model_version = model_version
-        self.event_policy = event_policy
         self.api = api
         self.assembler = RawWindowAssembler()
+        self.alert_runs = OrderedDict()
 
     def session(self, session_id):
         try:
@@ -70,10 +74,33 @@ class ModelWorker:
             "request_id": result_id,
             "window": extract_features(window),
         })
-        if type(result.get(self.event_policy)) is not bool:
+        status = result.get("status")
+        score = result.get("prob_stress")
+        if status not in {"normal", "exercise", "classified"} or (
+                status == "classified" and (type(score) not in (int, float) or not 0 <= score <= 1)):
             raise ValueError("INVALID_MODEL_RESPONSE")
-        if not result[self.event_policy]:
+        key = (session_id, window["sensorSessionId"], window["subjectId"])
+        start, end = window["windowStartOffsetMs"], window["windowEndOffsetMs"]
+        last_end, count, sent = self.alert_runs.get(key, (-1, 0, False))
+        if end <= last_end:
             return None
+        if status != "classified" or score < ALERT_SCORE:
+            self.alert_runs.pop(key, None)
+            return None
+        if start != last_end:
+            count, sent = 0, False
+        count = min(count + 1, MIN_ALERT_WINDOWS)
+        event = None
+        if count == MIN_ALERT_WINDOWS and end >= WARMUP_MS and not sent:
+            event = self.deliver(window, result_id, session_id)
+            sent = True
+        self.alert_runs[key] = (end, count, sent)
+        self.alert_runs.move_to_end(key)
+        if len(self.alert_runs) > self.assembler.max_streams:
+            self.alert_runs.popitem(last=False)
+        return event
+
+    def deliver(self, window, result_id, session_id):
         try:
             return self.api(self.backend_url, "/api/v1/stress-detections", {
                 "resultId": result_id,
@@ -86,12 +113,13 @@ class ModelWorker:
             # The final batch can arrive before its end time or its receipt commits.
             }, retry_statuses=(400, 409))
         except error.HTTPError as exc:
-            if exc.code == 409:
-                current = self.session(session_id)
-                if current is None or current["status"] != "OBSERVING":
-                    log.info("Observation ended before detection delivery")
-                    return None
-            raise
+            if exc.code != 409:
+                raise
+            current = self.session(session_id)
+            if current is not None and current["status"] == "OBSERVING":
+                raise
+            log.info("Observation ended before detection delivery")
+            return None
 
 
 def main():
@@ -100,20 +128,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--redis-url", default=os.getenv("REDIS_URL", "redis://localhost:6379/0"))
     parser.add_argument("--stream", default="sensor:stream")
+    parser.add_argument("--start-id", default="0-0", help="Read batches newer than this Redis Stream ID")
     parser.add_argument("--backend-url", default="http://127.0.0.1:8080")
     parser.add_argument("--ai-url", default="http://127.0.0.1:8000")
     parser.add_argument("--model-version", required=True)
-    parser.add_argument("--event-policy", choices=("record", "alert"), required=True)
+    parser.add_argument("--event-policy", choices=("alert",), default="alert",
+                        help="Only alert-qualified windows may create incidents")
     args = parser.parse_args()
     if not args.model_version.strip() or len(args.model_version) > 255:
         parser.error("--model-version must contain 1 to 255 characters")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    worker = ModelWorker(args.backend_url, args.ai_url, args.model_version, args.event_policy)
+    worker = ModelWorker(args.backend_url, args.ai_url, args.model_version)
     with redis.Redis.from_url(args.redis_url, decode_responses=True,
                               socket_connect_timeout=5, socket_timeout=10) as client:
         # Rebuild partial windows from retained batches. Both APIs deduplicate completed windows.
-        cursor = "0-0"
+        cursor = args.start_id
         while True:
             try:
                 streams = client.xread({args.stream: cursor}, count=100, block=5000)

@@ -2,6 +2,7 @@ package com.example.capstone.child.dto.response;
 
 import com.example.capstone.child.entity.AvoidMethod;
 import com.example.capstone.child.entity.Child;
+import com.example.capstone.child.entity.BehaviorType;
 import com.example.capstone.child.entity.SupportMethod;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -22,6 +23,7 @@ public class ChildProfileResponse {
     private final List<AvoidMethodResponse> avoidMethods;
     private final Integer age;
     private final List<String> discomfortSignals;
+    private final List<BehaviorType> behaviorTypes;
 
     public static ChildProfileResponse from(Child child) {
         return new ChildProfileResponse(
@@ -38,7 +40,8 @@ public class ChildProfileResponse {
                         .map(AvoidMethodResponse::from)
                         .toList(),
                 child.getAge(),
-                List.copyOf(child.getDiscomfortSignals())
+                List.copyOf(child.getDiscomfortSignals()),
+                child.getBehaviorTypes().stream().sorted().toList()
         );
     }
 

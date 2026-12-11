@@ -11,7 +11,6 @@ path = kagglehub.dataset_download(
 print("다운로드 완료!")
 print("저장된 폴더:", path)
 
-# 다운로드한 폴더 안에서 S2.pkl 찾기
 s2_files = list(Path(path).rglob("S2.pkl"))
 
 if s2_files:

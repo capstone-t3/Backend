@@ -35,6 +35,9 @@ CFG = {
     "w_sound_cited": 1.0,        # LLM이 ENVIRONMENTAL_AUDIO 근거로 든 소리에 더하는 가중치
     "sound_classes": {"Crying, sobbing": "울음", "Baby cry, infant cry": "울음", "Whimper": "울음",
                       "Screaming": "비명", "Shout": "고함", "Yell": "고함", "Wail, moan": "울음"},  # 실제 클래스 맵과 대조 필요
+    "context_sound_classes": {"Music": "음악", "Singing": "노래", "Car": "자동차",
+                              "Vehicle": "차량", "Car passing by": "차량 통과",
+                              "Motor vehicle (road)": "도로 차량", "Engine": "엔진"},
 }
 
 _PUNCT = re.compile(r"[\.,!?~…'\"]+")
@@ -129,10 +132,13 @@ def _sound_anchors(env, cited, cfg, clip_start, clip_end):
         if not isinstance(score, (int, float)) or isinstance(score, bool):
             continue                       # 점수가 없거나 잘못된 후보 하나 때문에 전체가 실패하지 않게 건너뛴다
         is_cited = cls in cited
-        if (cls in cfg["sound_classes"] and score >= cfg["min_sound_score"]) or is_cited:
-            kind = cfg["sound_classes"].get(cls)
+        primary = cls in cfg["sound_classes"]
+        context = cls in cfg["context_sound_classes"]
+        if ((primary or context) and score >= cfg["min_sound_score"]) or is_cited:
+            kind = cfg["sound_classes"].get(cls) or cfg["context_sound_classes"].get(cls)
             out.append({"type": "SOUND_CANDIDATE", "start": c["startOffsetMs"], "end": c["endOffsetMs"],
-                        "w": cfg["w_sound"] * score + (cfg["w_sound_cited"] if is_cited else 0.0),
+                        "w": (cfg["w_sound"] if primary or is_cited else 0.5) * score
+                        + (cfg["w_sound_cited"] if is_cited else 0.0),
                         "score": score, "className": cls, "cited": is_cited,
                         "label": f"{kind}소리 후보" if kind else "소리 후보"})
     return out
@@ -151,7 +157,12 @@ def select(trans, env, result, clip_start=None, clip_end=None, cfg=None):
 
     segs = _segments(trans, clip_start, clip_end)
     quotes, cited = _evidence(result)
-    anchors = _speech_anchors(segs, quotes, cfg) + _sound_anchors(env, cited, cfg, clip_start, clip_end)
+    sounds = _sound_anchors(env, cited, cfg, clip_start, clip_end)
+    ambient = [sound for sound in sounds
+               if not sound["cited"] and sound["className"] in cfg["context_sound_classes"]]
+    anchors = _speech_anchors(segs, quotes, cfg) + [sound for sound in sounds if sound not in ambient]
+    if not anchors:
+        anchors, ambient = ambient, []
     if not anchors:
         return _fallback(clip_start, clip_end, cfg)
 
@@ -187,6 +198,7 @@ def select(trans, env, result, clip_start=None, clip_end=None, cfg=None):
         return _fallback(clip_start, clip_end, cfg)
 
     reasons = []
+    members.extend(sound for sound in ambient if sound["end"] > lo and sound["start"] < hi)
     for m in sorted(members, key=lambda m: m["start"]):
         if m["end"] > lo and m["start"] < hi:
             r = {"type": m["type"], "label": m["label"], "startOffsetMs": max(m["start"], lo), "endOffsetMs": min(m["end"], hi)}

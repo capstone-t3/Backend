@@ -114,6 +114,11 @@ public class ObservationEvent {
         status = EventStatus.AWAITING_CONFIRMATION;
     }
 
+    public void awaitGuardianContext() {
+        currentSituation = null;
+        status = EventStatus.AWAITING_CONFIRMATION;
+    }
+
     public void finishSituationConfirmation(boolean matches) {
         status = matches ? EventStatus.CONTEXT_CONFIRMED : EventStatus.AWAITING_CONFIRMATION;
     }
